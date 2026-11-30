@@ -43,6 +43,7 @@ import com.grittech.pathfit.model.MealLog
 import com.grittech.pathfit.model.OnboardingDraft
 import com.grittech.pathfit.model.PlateItem
 import com.grittech.pathfit.model.RecipeDraft
+import com.grittech.pathfit.model.RecipeLine
 import com.grittech.pathfit.model.Targets
 import com.grittech.pathfit.model.UsualItem
 import com.grittech.pathfit.model.UsualMeal
@@ -541,20 +542,24 @@ class FitPathRepository(context: Context) {
 
     suspend fun saveRecipe(draft: RecipeDraft): Outcome<String> {
         val uid = currentUid() ?: return Outcome.Err("Sign in required")
-        if (draft.name.isBlank()) return Outcome.Err("Name the recipe")
-        if (draft.lines.isEmpty()) return Outcome.Err("Add at least one ingredient")
+        if (draft.name.isBlank()) return Outcome.Err("Name your recipe to save it.")
+        if (draft.lines.isEmpty()) return Outcome.Err("Add at least one ingredient.")
+        if (draft.lines.any { it.grams < 0 }) return Outcome.Err("Ingredient amounts can't be negative.")
         return try {
-            val id = UUID.randomUUID().toString()
-            val kcal = draft.lines.sumOf { it.kcal }
-            val protein = draft.lines.sumOf { it.proteinG }
-            val carbs = draft.lines.sumOf { it.carbsG }
-            val fat = draft.lines.sumOf { it.fatG }
-            db.collection("users").document(uid).collection("userRecipes").document(id).set(
-                mapOf(
+            val isNew = draft.id == null
+            val id = draft.id ?: UUID.randomUUID().toString()
+            val kcal = draft.perServingKcal
+            val protein = draft.perServingProtein
+            val carbs = draft.perServingCarbs
+            val fat = draft.perServingFat
+            val payload: MutableMap<String, Any?> = mutableMapOf(
                     "schemaVersion" to 1,
                     "entryMode" to "recipe",
                     "name" to draft.name.trim(),
                     "mealSlots" to listOf(draft.mealSlot),
+                    "basis" to draft.basis,
+                    "servings" to draft.servings,
+                    "batchWeightG" to draft.batchGrams,
                     "ingredients" to draft.lines.map { line ->
                         mapOf(
                             "ingredientId" to line.ingredientId,
@@ -572,13 +577,48 @@ class FitPathRepository(context: Context) {
                         "carbsG" to carbs,
                         "fatG" to fat,
                     ),
-                    "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
-                ),
-            ).await()
+            )
+            if (isNew) payload["createdAt"] = FieldValue.serverTimestamp()
+            db.collection("users").document(uid).collection("userRecipes").document(id)
+                .set(payload, SetOptions.merge()).await()
             Outcome.Ok(id)
         } catch (error: Exception) {
             Outcome.Err(error.fitMessage())
+        }
+    }
+
+    /** Loads a saved personal recipe so it can be edited again. */
+    suspend fun loadRecipe(id: String): RecipeDraft? {
+        val uid = currentUid() ?: return null
+        return try {
+            val doc = db.collection("users").document(uid).collection("userRecipes").document(id).get().await()
+            val data = doc.data ?: return null
+            val lines = (data["ingredients"] as? List<*>).orEmpty().mapNotNull { raw ->
+                val row = raw.asStringKeyMap()
+                val name = row.fitString("name") ?: return@mapNotNull null
+                RecipeLine(
+                    ingredientId = row.fitString("ingredientId").orEmpty(),
+                    name = name,
+                    grams = row.fitNumber("grams") ?: 0.0,
+                    kcal = row.fitNumber("kcal") ?: 0.0,
+                    proteinG = row.fitNumber("proteinG") ?: 0.0,
+                    carbsG = row.fitNumber("carbsG") ?: 0.0,
+                    fatG = row.fitNumber("fatG") ?: 0.0,
+                )
+            }
+            RecipeDraft(
+                id = id,
+                name = data.fitString("name").orEmpty(),
+                mealSlot = data.fitStringList("mealSlots").firstOrNull() ?: "lunch",
+                lines = lines,
+                basis = data.fitString("basis") ?: "serving",
+                servings = data.fitInt("servings") ?: 1,
+                batchGrams = data.fitNumber("batchWeightG"),
+            )
+        } catch (error: Exception) {
+            Log.w(TAG, "loadRecipe failed: ${error.rawMessage()}")
+            null
         }
     }
 
@@ -883,6 +923,7 @@ class FitPathRepository(context: Context) {
                     carbsG = row.fitNumber("carbsG") ?: 0.0,
                     fatG = row.fitNumber("fatG") ?: 0.0,
                     addedFatKcal = row.fitNumber("addedFatKcal") ?: 0.0,
+                    servingGrams = (row.fitNumber("servingGrams") ?: row.fitNumber("gramsPerServing"))?.takeIf { it > 0 },
                 )
             }.orEmpty()
             CommonCard(
@@ -982,6 +1023,8 @@ class FitPathRepository(context: Context) {
                 preps = map.fitStringList("preps"),
                 unit = map.fitString("unit") ?: "serving",
                 slug = map.fitString("dishSlug") ?: map.fitString("slug").orEmpty(),
+                servingGrams = (map.fitNumber("servingGrams") ?: map.fitNumber("servingWeightG") ?: map.fitNumber("gramsPerServing"))
+                    ?.takeIf { it > 0 },
             )
         }
     }

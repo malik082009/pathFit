@@ -12,6 +12,7 @@ import com.grittech.pathfit.domain.DayClock
 import com.grittech.pathfit.domain.DishSearch
 import com.grittech.pathfit.domain.PaceLogic
 import com.grittech.pathfit.domain.PlaceResolver
+import com.grittech.pathfit.domain.PortionMath
 import com.grittech.pathfit.domain.ProfileRules
 import com.grittech.pathfit.domain.WeightRules
 import com.grittech.pathfit.model.CommonCard
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.TimeZone
 import java.util.UUID
+import kotlin.math.roundToInt
 
 sealed interface NavCommand {
     data class To(val route: String, val clear: Boolean = false) : NavCommand
@@ -87,12 +89,18 @@ data class FitUiState(
     val dishQuery: String = "",
     val dishTag: String? = null,
     val selectedDishId: String? = null,
-    val dishQty: Int = 1,
+    val dishPortion: Double = 1.0,
+    /** templateId → (item index → adjusted portion) for Everyday Staples. */
+    val stapleAdjust: Map<String, Map<Int, Double>> = emptyMap(),
+    /** Plate item key whose recipe is being edited; its card is replaced on save. */
+    val recipeTargetKey: String? = null,
+    val recipeLoading: Boolean = false,
     val dishPrep: String? = null,
     val ingredients: List<IngredientHit> = emptyList(),
     val ingredientQuery: String = "",
     val ingredientCategory: String = "all",
-    val ingredientGrams: Int = 100,
+    val ingredientQty: String = "100",
+    val ingredientUnit: String = "g",
     val selectedIngredientId: String? = null,
     val homeTab: HomeTab = HomeTab.Today,
     val pickerMode: PickerMode = PickerMode.AddToPlate,
@@ -296,9 +304,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setStaplePortion(templateId: String, itemIndex: Int, portion: Double) {
+        _state.update { state ->
+            val perCard = state.stapleAdjust[templateId].orEmpty() + (itemIndex to PortionMath.clampPortion(portion))
+            state.copy(stapleAdjust = state.stapleAdjust + (templateId to perCard))
+        }
+    }
+
+    /** Card with any portion adjustments applied; kcal scales from the item's own per-portion energy. */
+    fun adjustedCard(card: CommonCard): CommonCard {
+        val adjust = _state.value.stapleAdjust[card.templateId] ?: return card
+        return card.copy(
+            items = card.items.mapIndexed { index, item ->
+                val portion = adjust[index] ?: return@mapIndexed item
+                val perPortion = if (item.defaultPortion > 0) item.estimateKcal / item.defaultPortion else item.estimateKcal.toDouble()
+                item.copy(defaultPortion = portion, estimateKcal = (perPortion * portion).roundToInt())
+            },
+        )
+    }
+
     fun saveStaples() {
         val selected = _state.value.staples.values.flatten()
             .filter { it.templateId in _state.value.selectedTemplates }
+            .map { adjustedCard(it) }
         if (selected.isEmpty()) {
             go(Routes.Home, clear = true)
             return
@@ -337,7 +365,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openDishPicker(mode: PickerMode) {
-        _state.update { it.copy(pickerMode = mode, dishQuery = "", dishTag = null, selectedDishId = null, dishQty = 1) }
+        _state.update { it.copy(pickerMode = mode, dishQuery = "", dishTag = null, selectedDishId = null, dishPortion = 1.0) }
         go(Routes.Dishes)
         searchDishes("")
     }
@@ -490,17 +518,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectDish(id: String) {
         val dish = _state.value.dishes.firstOrNull { it.dishId == id }
-        _state.update { it.copy(selectedDishId = id, dishPrep = dish?.preps?.firstOrNull(), dishQty = 1) }
+        _state.update { it.copy(selectedDishId = id, dishPrep = dish?.preps?.firstOrNull(), dishPortion = 1.0) }
     }
 
-    fun setDishQty(qty: Int) = _state.update { it.copy(dishQty = qty.coerceIn(1, 12)) }
+    fun setDishPortion(portion: Double) =
+        _state.update { it.copy(dishPortion = PortionMath.clampPortion(portion)) }
 
     fun setDishPrep(prep: String) = _state.update { it.copy(dishPrep = prep) }
 
     fun confirmDish() {
         val state = _state.value
         val dish = state.dishes.firstOrNull { it.dishId == state.selectedDishId } ?: return
-        val portion = state.dishQty.toDouble()
+        val portion = state.dishPortion
         if (state.pickerMode == PickerMode.LogOnce) {
             viewModelScope.launch {
                 val item = dish.toUsualItem(portion, state.dishPrep)
@@ -541,11 +570,75 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openRecipe() {
-        _state.update { it.copy(recipe = RecipeDraft(name = "", mealSlot = _state.value.custom.mealSlot)) }
+        _state.update {
+            it.copy(
+                recipe = RecipeDraft(name = "", mealSlot = _state.value.custom.mealSlot),
+                recipeTargetKey = null,
+                error = null,
+            )
+        }
         go(Routes.Recipe)
     }
 
-    fun editRecipe(block: (RecipeDraft) -> RecipeDraft) = _state.update { it.copy(recipe = block(it.recipe)) }
+    /** Start a personal copy of a catalogue dish so its ingredients and amounts can be changed. */
+    fun editDishAsRecipe(dish: DishHit, portion: Double) {
+        val grams = dish.servingGrams?.let { it * portion } ?: 0.0
+        val line = RecipeLine(
+            ingredientId = dish.dishId,
+            name = dish.nameEn,
+            grams = grams,
+            kcal = dish.kcal * portion,
+            proteinG = dish.proteinG * portion,
+            carbsG = dish.carbsG * portion,
+            fatG = dish.fatG * portion,
+        )
+        _state.update {
+            it.copy(
+                recipe = RecipeDraft(name = dish.nameEn, mealSlot = it.custom.mealSlot, lines = listOf(line)),
+                recipeTargetKey = null,
+                error = null,
+            )
+        }
+        go(Routes.Recipe)
+    }
+
+    /** Re-open a saved personal recipe from a plate item; saving replaces that plate item. */
+    fun editSavedRecipe(item: PlateItem) {
+        val recipeId = item.userRecipeId ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(recipeLoading = true, error = null) }
+            val loaded = repo.loadRecipe(recipeId)
+            if (loaded == null) {
+                _state.update {
+                    it.copy(recipeLoading = false, snackbar = "Couldn't open that recipe. Check your connection and try again.")
+                }
+                return@launch
+            }
+            _state.update { it.copy(recipe = loaded, recipeTargetKey = item.key, recipeLoading = false) }
+            go(Routes.Recipe)
+        }
+    }
+
+    fun editRecipe(block: (RecipeDraft) -> RecipeDraft) = _state.update { it.copy(recipe = block(it.recipe), error = null) }
+
+    fun setRecipeLineGrams(index: Int, grams: Double) {
+        editRecipe { draft ->
+            val line = draft.lines.getOrNull(index) ?: return@editRecipe draft
+            val safe = grams.coerceIn(0.0, PortionMath.MAX_GRAMS)
+            val scaled = line.copy(
+                grams = safe,
+                kcal = PortionMath.scaleLine(line.kcal, line.grams, safe),
+                proteinG = PortionMath.scaleLine(line.proteinG, line.grams, safe),
+                carbsG = PortionMath.scaleLine(line.carbsG, line.grams, safe),
+                fatG = PortionMath.scaleLine(line.fatG, line.grams, safe),
+            )
+            draft.copy(lines = draft.lines.toMutableList().also { it[index] = scaled })
+        }
+    }
+
+    fun removeRecipeLine(index: Int) {
+        editRecipe { draft -> draft.copy(lines = draft.lines.filterIndexed { i, _ -> i != index }) }
+    }
 
     fun openIngredients() {
         _state.update { it.copy(pickerMode = PickerMode.AddToRecipe) }
@@ -568,16 +661,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectIngredient(id: String) = _state.update { it.copy(selectedIngredientId = id) }
 
-    fun setIngredientGrams(grams: Int) = _state.update { it.copy(ingredientGrams = grams.coerceIn(1, 2000)) }
+    fun setIngredientQty(text: String) {
+        // Digits and one decimal point only; keeps the field editable while typing.
+        val cleaned = text.filter { it.isDigit() || it == '.' }.let { raw ->
+            val firstDot = raw.indexOf('.')
+            if (firstDot < 0) raw else raw.substring(0, firstDot + 1) + raw.substring(firstDot + 1).replace(".", "")
+        }.take(7)
+        _state.update { it.copy(ingredientQty = cleaned) }
+    }
+
+    fun setIngredientUnit(unit: String) = _state.update { it.copy(ingredientUnit = unit) }
+
+    /** Add [deltaGrams] (in grams) to the current quantity, converting through the chosen unit. */
+    fun nudgeIngredient(deltaGrams: Double) {
+        val s = _state.value
+        val current = s.ingredientQty.toDoubleOrNull() ?: 0.0
+        val inGrams = PortionMath.toGrams(current, s.ingredientUnit) + deltaGrams
+        val next = when (s.ingredientUnit) {
+            "kg" -> inGrams / 1000.0
+            "oz" -> inGrams / 28.3495
+            else -> inGrams
+        }.coerceAtLeast(0.0)
+        val text = if (next == next.toInt().toDouble()) next.toInt().toString() else String.format(java.util.Locale.US, "%.1f", next)
+        _state.update { it.copy(ingredientQty = text) }
+    }
 
     fun confirmIngredient() {
         val state = _state.value
         val hit = state.ingredients.firstOrNull { it.id == state.selectedIngredientId } ?: return
-        val factor = state.ingredientGrams / 100.0
+        // Blocked quantities never reach the recipe.
+        if (PortionMath.quantityError(state.ingredientQty, state.ingredientUnit) != null) return
+        val gramsValue = PortionMath.toGrams(state.ingredientQty.toDouble(), state.ingredientUnit)
+        val factor = gramsValue / 100.0
         val line = RecipeLine(
             ingredientId = hit.id,
             name = hit.nameEn,
-            grams = state.ingredientGrams.toDouble(),
+            grams = gramsValue,
             kcal = hit.kcalPer100g * factor,
             proteinG = hit.proteinPer100g * factor,
             carbsG = hit.carbsPer100g * factor,
@@ -594,24 +713,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             when (val result = repo.saveRecipe(recipe)) {
                 is Outcome.Err -> _state.update { it.copy(busy = false, error = result.message) }
                 is Outcome.Ok -> {
-                    if (addToMeal) {
-                        val kcal = recipe.lines.sumOf { it.kcal }
+                    val targetKey = _state.value.recipeTargetKey
+                    val existing = _state.value.custom.items.firstOrNull { it.key == targetKey }
+                    // Editing a recipe already on the plate refreshes that card in place.
+                    if (addToMeal || existing != null) {
                         val plate = PlateItem(
-                            key = UUID.randomUUID().toString(),
+                            key = existing?.key ?: UUID.randomUUID().toString(),
                             userRecipeId = result.value,
-                            name = recipe.name,
-                            detail = "Custom recipe",
-                            portion = 1.0,
+                            name = recipe.name.trim(),
+                            detail = "Personal recipe",
+                            portion = existing?.portion ?: 1.0,
                             unit = "serving",
-                            kcalPerServing = kcal,
-                            proteinPer = recipe.lines.sumOf { it.proteinG },
-                            carbsPer = recipe.lines.sumOf { it.carbsG },
-                            fatPer = recipe.lines.sumOf { it.fatG },
+                            kcalPerServing = recipe.perServingKcal,
+                            proteinPer = recipe.perServingProtein,
+                            carbsPer = recipe.perServingCarbs,
+                            fatPer = recipe.perServingFat,
                         )
-                        _state.update { it.copy(busy = false, custom = it.custom.copy(items = it.custom.items + plate)) }
+                        _state.update {
+                            val items = if (existing != null) {
+                                it.custom.items.map { item -> if (item.key == existing.key) plate else item }
+                            } else {
+                                it.custom.items + plate
+                            }
+                            it.copy(
+                                busy = false,
+                                recipeTargetKey = null,
+                                custom = it.custom.copy(items = items),
+                                snackbar = if (existing != null) "Recipe updated" else null,
+                            )
+                        }
                         go(Routes.BuildMeal)
                     } else {
-                        _state.update { it.copy(busy = false, snackbar = "Recipe saved") }
+                        _state.update { it.copy(busy = false, snackbar = "Recipe saved to your library") }
                         go(Routes.BuildMeal)
                     }
                 }
@@ -953,6 +1086,7 @@ private fun DishHit.toPlate(portion: Double, prep: String?) = PlateItem(
     addedFatKcal = addedFatKcal,
     oilLevel = if (addedFatKcal > 0) "normal" else null,
     prep = prep,
+    servingGrams = servingGrams,
 )
 
 private fun DishHit.toUsualItem(portion: Double, prep: String?) = UsualItem(

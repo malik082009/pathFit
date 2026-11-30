@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.grittech.pathfit.ui.screens
 
 import androidx.compose.foundation.background
@@ -23,291 +25,233 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.BakeryDining
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkAdded
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Coffee
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Nightlight
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grittech.pathfit.domain.CalorieMath
+import com.grittech.pathfit.domain.PortionMath
 import com.grittech.pathfit.domain.ProfileRules
 import com.grittech.pathfit.domain.formatCount
+import com.grittech.pathfit.model.CommonCard
 import com.grittech.pathfit.model.PickerMode
 import com.grittech.pathfit.model.PlateItem
+import com.grittech.pathfit.ui.components.FieldCard
 import com.grittech.pathfit.ui.components.PrimaryButton
+import com.grittech.pathfit.ui.components.RoundStepButton
 import com.grittech.pathfit.ui.components.SecondaryButton
+import com.grittech.pathfit.ui.components.SectionLabel
+import com.grittech.pathfit.ui.components.SegmentedToggle
+import com.grittech.pathfit.ui.components.SelectedTint
 import com.grittech.pathfit.ui.components.rememberFitViewModel
 import com.grittech.pathfit.ui.theme.Amber
 import com.grittech.pathfit.ui.theme.Canvas
-import com.grittech.pathfit.ui.theme.CardHighest
 import com.grittech.pathfit.ui.theme.CardRest
 import com.grittech.pathfit.ui.theme.Cyan
+import com.grittech.pathfit.ui.theme.Danger
 import com.grittech.pathfit.ui.theme.Ink
 import com.grittech.pathfit.ui.theme.InkMuted
 import com.grittech.pathfit.ui.theme.Line
 import com.grittech.pathfit.ui.theme.Mint
 import com.grittech.pathfit.ui.theme.OnMint
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private val Slots = listOf("breakfast", "lunch", "dinner", "snack")
+private val SlotLabels = mapOf("breakfast" to "Breakfast", "lunch" to "Lunch", "dinner" to "Dinner", "snack" to "Snack")
+
+// ───────────────────────────── Everyday staples ─────────────────────────────
 
 @Composable
 fun StaplesScreen(onBack: () -> Unit) {
     val vm = rememberFitViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
-    var expanded by remember {
-        mutableStateOf(setOf("breakfast", "lunch", "dinner", "snack"))
-    }
+    var slot by remember { mutableStateOf("breakfast") }
     LaunchedEffect(Unit) { if (state.staples.isEmpty()) vm.loadStaples() }
+    val cards = state.staples[slot].orEmpty()
+    val selectedCount = state.selectedTemplates.size
 
-    Column(Modifier.fillMaxSize().background(Canvas).statusBarsPadding().navigationBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = Ink,
-                modifier = Modifier.clickable(onClick = onBack).padding(8.dp),
-            )
-            Text("FitPath", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 4.dp))
-            Spacer(Modifier.weight(1f))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { vm.skipToToday() }.padding(8.dp),
-            ) {
-                Text("Skip for now", color = InkMuted, fontSize = 13.sp)
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = InkMuted, modifier = Modifier.size(16.dp))
-            }
-        }
-
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(Mint.copy(alpha = 0.10f))
-                    .border(1.dp, Mint.copy(alpha = 0.28f), CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.Star, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-                Text("  Optional Step • Change Anytime", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("Pick Your Everyday Staples", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = InkMuted)) {
-                        append("Quick-start your food journal by saving your go-to staples. Tap meals to add them to ")
-                    }
-                    withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)) { append("Your Usuals") }
-                    withStyle(SpanStyle(color = InkMuted)) {
-                        append(" for 1-tap logging, or use the ")
-                    }
-                    withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)) { append("Custom Meal Builder") }
-                    withStyle(SpanStyle(color = InkMuted)) {
-                        append(" to craft and portion your own dish combinations without logging today.")
-                    }
+    MealScaffold(
+        contextLabel = "Meal setup",
+        onBack = onBack,
+        footer = {
+            PrimaryButton(
+                when {
+                    state.busy -> "Saving…"
+                    selectedCount > 0 -> "Save & continue · $selectedCount selected"
+                    else -> "Continue"
                 },
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                onClick = { vm.saveStaples() },
+                enabled = !state.busy,
             )
-            if (state.staplesOffline) {
-                Spacer(Modifier.height(8.dp))
-                Text("Showing saved suggestions while the catalog reconnects.", color = Mint, fontSize = 12.sp)
-            }
-            if (state.error != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(state.error ?: "", color = Color(0xFFFFB4AB), fontSize = 13.sp)
-            }
-            Spacer(Modifier.height(16.dp))
-
-            listOf(
-                SlotVisual("breakfast", Icons.Filled.WbTwilight, Cyan, "Nashta"),
-                SlotVisual("lunch", Icons.Filled.WbSunny, Mint, "Lunch"),
-                SlotVisual("dinner", Icons.Filled.DarkMode, Amber, "Dinner"),
-                SlotVisual("snack", Icons.Filled.Coffee, Cyan, "Snack"),
-            ).forEach { visual ->
-                val slot = visual.slot
-                val cards = state.staples[slot].orEmpty()
-                val avg = if (cards.isEmpty()) 0 else cards.sumOf { it.items.sumOf { item -> item.estimateKcal } } / cards.size
-                val open = slot in expanded
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardRest)
-                        .border(1.dp, Line, RoundedCornerShape(20.dp))
-                        .padding(14.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            expanded = if (open) expanded - slot else expanded + slot
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(visual.icon, contentDescription = null, tint = visual.tint, modifier = Modifier.size(22.dp))
-                        Text(
-                            "  ${ProfileRules.slotSubtitle(slot)}",
-                            color = Ink,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (avg > 0) {
-                            Text("~${formatCount(avg)} kcal avg", color = InkMuted, fontSize = 12.sp)
-                        }
-                        Icon(
-                            if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                            contentDescription = null,
-                            tint = InkMuted,
-                            modifier = Modifier.padding(start = 4.dp).size(20.dp),
-                        )
-                    }
-                    if (open) {
-                        Spacer(Modifier.height(8.dp))
-                        cards.forEach { card ->
-                            val kcal = card.items.sumOf { it.estimateKcal }
-                            val selected = card.templateId in state.selectedTemplates
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { vm.toggleTemplate(card.templateId) }
-                                    .padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(card.nameEn, color = Ink, fontWeight = FontWeight.Medium)
-                                    Text("~${formatCount(kcal)} kcal", color = InkMuted, fontSize = 12.sp)
-                                }
-                                Box(
-                                    Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(if (selected) Mint else Color.Transparent)
-                                        .border(1.5.dp, if (selected) Mint else InkMuted, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (selected) {
-                                        Icon(Icons.Filled.Check, contentDescription = null, tint = OnMint, modifier = Modifier.size(14.dp))
-                                    }
-                                }
-                            }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.7f)))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        DashedActionRow("+ Build Custom ${visual.customLabel}") {
-                            vm.startCustom(slot)
-                        }
-                    }
-                }
-            }
-
-            PrimaryButton(if (state.busy) "Saving…" else "Save & Continue", onClick = { vm.saveStaples() }, enabled = !state.busy)
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.BookmarkAdded, contentDescription = null, tint = InkMuted, modifier = Modifier.size(16.dp))
-                Text(
-                    "  Saved items will appear under 'Your Usuals' on Today's journal",
-                    color = InkMuted,
-                    fontSize = 12.sp,
-                )
-            }
+            SecondaryButton("Skip for now", onClick = { vm.skipToToday() })
+        },
+    ) {
+        Text("Pick Your Everyday Staples", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Tap familiar meals to save them to Your Usuals. You can adjust each dish before saving.",
+            color = InkMuted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        SegmentedToggle(
+            options = Slots.map { SlotLabels.getValue(it) },
+            selectedIndex = Slots.indexOf(slot),
+            onSelect = { slot = Slots[it] },
+            modifier = Modifier.fillMaxWidth(),
+            height = 44.dp,
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (slot) {
+                    "breakfast" -> "Breakfast · Nashta"
+                    "lunch" -> "Lunch · Dopahar"
+                    "dinner" -> "Dinner · Raat"
+                    else -> "Snack · Chai time"
+                },
+                color = Ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "Build custom",
+                color = Mint,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                modifier = Modifier.clip(CircleShape).clickable { vm.startCustom(slot) }.padding(horizontal = 8.dp, vertical = 6.dp),
+            )
         }
+        Spacer(Modifier.height(10.dp))
+
+        if (state.staplesOffline) {
+            Text("Showing saved suggestions while the catalogue reconnects.", color = Mint, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+        }
+        state.error?.let {
+            InlineError(it, actionLabel = "Retry") { vm.loadStaples() }
+            Spacer(Modifier.height(10.dp))
+        }
+        if (cards.isEmpty()) {
+            EmptyHint(if (state.busy) "Loading suggestions…" else "No suggestions for this meal yet. Build a custom plate instead.")
+        }
+        cards.forEach { card ->
+            StapleCard(
+                card = vm.adjustedCard(card),
+                selected = card.templateId in state.selectedTemplates,
+                onToggle = { vm.toggleTemplate(card.templateId) },
+                onPortion = { index, portion -> vm.setStaplePortion(card.templateId, index, portion) },
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
-
-private data class SlotVisual(
-    val slot: String,
-    val icon: ImageVector,
-    val tint: Color,
-    val customLabel: String,
-)
 
 @Composable
-private fun DashedActionRow(label: String, onClick: () -> Unit) {
-    val stroke = Stroke(
-        width = 2f,
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
-    )
-    Row(
+private fun StapleCard(
+    card: CommonCard,
+    selected: Boolean,
+    onToggle: () -> Unit,
+    onPortion: (Int, Double) -> Unit,
+) {
+    val kcal = card.items.sumOf { it.estimateKcal }
+    Column(
         Modifier
             .fillMaxWidth()
-            .drawBehind {
-                drawRoundRect(
-                    color = Color(0xFF6DFFBA).copy(alpha = 0.55f),
-                    style = stroke,
-                    cornerRadius = CornerRadius(16.dp.toPx()),
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) SelectedTint else CardRest)
+            .border(1.dp, if (selected) Mint.copy(alpha = 0.7f) else Line, RoundedCornerShape(18.dp)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(card.nameEn, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    card.items.joinToString(" · ") { item ->
+                        if (item.defaultPortion == 1.0) item.nameEn else "${item.nameEn} ×${PortionMath.label(item.defaultPortion)}"
+                    },
+                    color = InkMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
                 )
             }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = Mint, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp))
+            if (!selected) {
+                Text("${formatCount(kcal)} kcal", color = InkMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp))
+            }
+            SelectDot(selected)
+        }
+        if (selected) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            Column(Modifier.padding(14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Adjust portions", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text("${formatCount(kcal)} kcal", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+                card.items.forEachIndexed { index, item ->
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.nameEn, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(unitText(item.defaultPortion, item.unit), color = InkMuted, fontSize = 12.sp)
+                        }
+                        Text("${item.estimateKcal} kcal", color = InkMuted, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    PortionEditor(
+                        portion = item.defaultPortion,
+                        servingGrams = item.servingGrams,
+                        onPortion = { onPortion(index, it) },
+                    )
+                }
+            }
+        }
     }
 }
+
+// ───────────────────────────── Build custom meal ─────────────────────────────
 
 @Composable
 fun BuildMealScreen(onBack: () -> Unit) {
@@ -317,430 +261,373 @@ fun BuildMealScreen(onBack: () -> Unit) {
     val totals = CalorieMath.plateTotals(custom.items)
     val target = state.targets?.calorieTarget
     val pct = if (target != null && target > 0) ((totals.kcal * 100.0) / target).roundToInt() else null
-    val low = (totals.kcal * 0.95).roundToInt()
-    val high = (totals.kcal * 1.05).roundToInt()
-    val remaining = target?.let { tgt -> (tgt.toDouble() - totals.kcal).coerceAtLeast(0.0).roundToInt() }
-    val slotTargets = mapOf("breakfast" to 500, "lunch" to 750, "dinner" to 650, "snack" to 250)
+    var expandedKey by remember { mutableStateOf<String?>(null) }
+    val canSave = !state.busy && custom.items.isNotEmpty()
 
-    MealTopBar(
-        title = "Build Custom Meal",
+    MealScaffold(
+        contextLabel = "Meal builder",
         onBack = onBack,
         trailing = {
-            Text("Reset", color = Mint, fontSize = 13.sp, modifier = Modifier.clickable {
-                vm.editCustom { it.copy(items = emptyList()) }
-            }.padding(8.dp))
-            Icon(Icons.Filled.HelpOutline, contentDescription = null, tint = InkMuted, modifier = Modifier.padding(4.dp))
-            Box(Modifier.size(32.dp).clip(CircleShape).background(Mint), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = OnMint, modifier = Modifier.size(18.dp))
+            if (custom.items.isNotEmpty()) {
+                Text(
+                    "Reset",
+                    color = Mint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(CircleShape).clickable {
+                        expandedKey = null
+                        vm.editCustom { it.copy(items = emptyList()) }
+                    }.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
         },
+        footer = {
+            PrimaryButton("Save to Your Usuals", onClick = { vm.saveCustom(false) }, enabled = canSave, showArrow = false)
+            SecondaryButton("Save & log today", onClick = { if (canSave) vm.saveCustom(true) })
+            Text(
+                "Back to common meals",
+                color = InkMuted,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onBack).padding(vertical = 8.dp),
+            )
+        },
     ) {
-        Row(
-            Modifier
-                .clip(CircleShape)
-                .background(Mint.copy(alpha = 0.12f))
-                .border(1.dp, Mint.copy(alpha = 0.28f), CircleShape)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Tune, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-            Text("  Usuals Builder (S8)", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text("Custom Meal Builder", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Build Custom Meal", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
+        Spacer(Modifier.height(8.dp))
         Text(
-            "Craft your everyday plate once. FitPath remembers it so you can log in one tap without re-entering ingredients.",
+            "Save a meal you eat often. Set the portion for each dish or use your own recipe.",
             color = InkMuted,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        SegmentedToggle(
+            options = Slots.map { SlotLabels.getValue(it) },
+            selectedIndex = Slots.indexOf(custom.mealSlot),
+            onSelect = { index ->
+                val slot = Slots[index]
+                vm.editCustom {
+                    it.copy(
+                        mealSlot = slot,
+                        name = if (it.name.isBlank() || it.name.startsWith("Custom ")) "Custom ${ProfileRules.slotTitle(slot)} Plate" else it.name,
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            height = 44.dp,
         )
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                Triple("breakfast", "Nashta", Icons.Filled.WbTwilight),
-                Triple("lunch", "Lunch", Icons.Filled.Restaurant),
-            ).forEach { (slot, label, icon) ->
-                SlotPickCard(label, "~${slotTargets[slot]} kcal target", icon, custom.mealSlot == slot, Modifier.weight(1f)) {
-                    vm.editCustom { it.copy(mealSlot = slot, name = if (it.name.isBlank() || it.name.startsWith("Custom ")) "Custom ${ProfileRules.slotTitle(slot)} Plate" else it.name) }
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                Triple("dinner", "Dinner", Icons.Filled.Nightlight),
-                Triple("snack", "Snack", Icons.Filled.Coffee),
-            ).forEach { (slot, label, icon) ->
-                SlotPickCard(label, "~${slotTargets[slot]} kcal target", icon, custom.mealSlot == slot, Modifier.weight(1f)) {
-                    vm.editCustom { it.copy(mealSlot = slot, name = if (it.name.isBlank() || it.name.startsWith("Custom ")) "Custom ${ProfileRules.slotTitle(slot)} Plate" else it.name) }
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("PRESET NAME", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-            Text("${ProfileRules.slotTitle(custom.mealSlot)} Slot", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(6.dp))
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(CardRest)
                 .border(1.dp, Line, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Text("Meal name", color = InkMuted, fontSize = 12.sp)
             BasicTextField(
                 value = custom.name,
-                onValueChange = { value -> vm.editCustom { it.copy(name = value) } },
-                textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                onValueChange = { value -> vm.editCustom { it.copy(name = value.take(60)) } },
                 singleLine = true,
+                textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                cursorBrush = SolidColor(Mint),
+                modifier = Modifier.weight(1f).padding(start = 12.dp, top = 14.dp, bottom = 14.dp),
             )
-            Icon(Icons.Filled.Edit, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Edit, contentDescription = null, tint = InkMuted, modifier = Modifier.size(16.dp))
         }
+        Spacer(Modifier.height(14.dp))
 
-        Spacer(Modifier.height(12.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(CardRest)
-                .border(1.dp, Line, RoundedCornerShape(18.dp))
-                .padding(14.dp),
-        ) {
-            Text("Estimated Live Total", color = InkMuted, fontSize = 12.sp)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    if (totals.kcal <= 0) "0" else "${formatCount(low)} – ${formatCount(high)}",
-                    color = Ink,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(" kcal", color = InkMuted, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp))
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.clip(CircleShape).background(Mint.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.Verified, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-                Text("  Class A Verified  ±5% variance", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                MacroUnderline("Protein", "${totals.proteinG.roundToInt()}g", Cyan)
-                MacroUnderline("Carbs", "${totals.carbsG.roundToInt()}g", Amber)
-                MacroUnderline("Fats", "${totals.fatG.roundToInt()}g", InkMuted)
-            }
-            if (pct != null && target != null) {
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "$pct% of ${formatCount(target)} kcal daily goal",
-                        color = InkMuted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
-                    )
-                    Text("Healthy Range", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Canvas)) {
-                    Box(Modifier.fillMaxWidth((pct / 100f).coerceIn(0f, 1f)).height(6.dp).clip(CircleShape).background(Mint))
-                }
-            }
-            if (remaining != null) {
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.Bolt, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp).padding(top = 1.dp))
-                    Text(
-                        "Leaves ~${formatCount(remaining)} kcal for Lunch, Dinner & Snacks.",
-                        color = InkMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.padding(start = 6.dp).weight(1f),
-                    )
-                }
-            }
+        if (custom.items.isEmpty()) {
+            EmptyHint("No dishes yet. Add a dish to start building this meal.")
         }
-
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardRest)
-                .border(1.dp, Mint.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                .clickable { vm.openDishPicker(PickerMode.AddToPlate) }
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Mint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = Mint)
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text("+ Add Dish or Ingredient", color = Mint, fontWeight = FontWeight.Bold)
-                Text("Roti, Salan, Achar, Dahi, Chutney...", color = InkMuted, fontSize = 12.sp)
-            }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
+        custom.items.forEach { item ->
+            PlateRow(
+                item = item,
+                expanded = expandedKey == item.key,
+                onToggle = { expandedKey = if (expandedKey == item.key) null else item.key },
+                onChange = { updated ->
+                    vm.editCustom { draft -> draft.copy(items = draft.items.map { if (it.key == item.key) updated else it }) }
+                },
+                onRemove = {
+                    expandedKey = null
+                    vm.editCustom { draft -> draft.copy(items = draft.items.filterNot { it.key == item.key }) }
+                },
+                onEditRecipe = { vm.editSavedRecipe(item) },
+            )
+            Spacer(Modifier.height(10.dp))
         }
 
         if (custom.items.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Dishes on Your Plate", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("${custom.items.size} items", color = InkMuted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            custom.items.forEach { item ->
-                PlateItemCard(item) { updated ->
-                    vm.editCustom { draft -> draft.copy(items = draft.items.map { if (it.key == item.key) updated else it }) }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(SelectedTint)
+                    .border(1.dp, Mint.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Estimated meal total", color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text("${formatCount(totals.kcal)} kcal", color = Mint, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    MacroUnderline("PROTEIN", "${totals.proteinG.roundToInt()} g", Cyan)
+                    MacroUnderline("CARBS", "${totals.carbsG.roundToInt()} g", Amber)
+                    MacroUnderline("FAT", "${totals.fatG.roundToInt()} g", InkMuted)
+                }
+                if (pct != null && target != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("$pct% of your ${formatCount(target)} kcal daily goal", color = InkMuted, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Canvas)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth((pct / 100f).coerceIn(0.02f, 1f))
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(if (pct > 100) Amber else Mint),
+                        )
+                    }
+                }
             }
+            Spacer(Modifier.height(10.dp))
         }
 
-        if (state.error != null) Text(state.error ?: "", color = Color(0xFFFFB4AB))
-        Spacer(Modifier.height(8.dp))
-        PrimaryButton(
-            "Save as Usual & Log (1-Tap Ready)",
-            onClick = { vm.saveCustom(true) },
-            enabled = !state.busy && custom.items.isNotEmpty(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(CircleShape)
-                .border(1.dp, Mint.copy(alpha = 0.45f), CircleShape)
-                .clickable(enabled = !state.busy && custom.items.isNotEmpty()) { vm.logCustomOnce() },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.DoneAll, contentDescription = null, tint = Mint)
-            Text("  Log Once Without Saving", color = Mint, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlineAction("Add dish", Icons.Filled.Add, Modifier.weight(1f)) { vm.openDishPicker(PickerMode.AddToPlate) }
+            OutlineAction("Open recipe editor", Icons.Filled.Restaurant, Modifier.weight(1f)) { vm.openRecipe() }
         }
-        Text(
-            "Save to Your Usuals (Don't Log Today)",
-            color = Mint,
-            textAlign = TextAlign.Center,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !state.busy && custom.items.isNotEmpty()) { vm.saveCustom(false) }
-                .padding(vertical = 12.dp),
-        )
-        Text(
-            "Cancel & Return to Staples",
-            color = InkMuted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onBack).padding(vertical = 8.dp),
-        )
-        Text(
-            "Or create custom recipe",
-            color = Mint,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().clickable { vm.openRecipe() }.padding(bottom = 16.dp),
-        )
+        if (custom.items.isNotEmpty()) {
+            Text(
+                "Log once without saving",
+                color = Mint,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = canSave) { vm.logCustomOnce() }.padding(vertical = 14.dp),
+            )
+        }
+        state.error?.let {
+            Spacer(Modifier.height(8.dp))
+            InlineError(it)
+        }
+        if (state.recipeLoading) EmptyHint("Opening recipe…")
+        Spacer(Modifier.height(8.dp))
     }
 }
+
+@Composable
+private fun PlateRow(
+    item: PlateItem,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onChange: (PlateItem) -> Unit,
+    onRemove: () -> Unit,
+    onEditRecipe: () -> Unit,
+) {
+    val line = CalorieMath.line(item.kcalPerServing, item.proteinPer, item.carbsPer, item.fatPer, item.addedFatKcal, item.portion, item.oilLevel)
+    val grams = item.servingGrams?.let { PortionMath.portionToGrams(item.portion, it) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(CardRest)
+            .border(1.dp, if (expanded) Mint.copy(alpha = 0.5f) else Line, RoundedCornerShape(18.dp)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(item.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(grams?.let { "$it g" }, PortionMath.servingsText(item.portion), item.prep?.takeIf { it.isNotBlank() })
+                        .joinToString(" · "),
+                    color = InkMuted,
+                    fontSize = 12.sp,
+                )
+            }
+            Text("${line.kcal} kcal", color = Mint, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            if (!expanded) {
+                Text(
+                    "Adjust",
+                    color = Ink,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .padding(start = 10.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, Line, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+        if (expanded) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            Column(Modifier.padding(14.dp)) {
+                PortionEditor(
+                    portion = item.portion,
+                    servingGrams = item.servingGrams,
+                    onPortion = { onChange(item.copy(portion = PortionMath.clampPortion(it))) },
+                )
+                if (item.oilLevel != null || item.addedFatKcal > 0) {
+                    Spacer(Modifier.height(14.dp))
+                    SectionLabel("Cooking oil", info = "Adjusts the cooking fat only, not the whole dish.")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("light" to "Light · 8 g", "normal" to "Normal · 14 g", "rich" to "Rich · 22 g").forEach { (level, label) ->
+                            Pill(label, item.oilLevel == level || (item.oilLevel == null && level == "normal")) {
+                                onChange(item.copy(oilLevel = level))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (item.userRecipeId != null) {
+                        Text("Edit recipe", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onEditRecipe))
+                    }
+                    Text("Remove", color = Danger, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onRemove))
+                }
+            }
+        }
+    }
+}
+
+// ───────────────────────────── Dish picker ─────────────────────────────
 
 @Composable
 fun DishPickerScreen(onBack: () -> Unit) {
     val vm = rememberFitViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val selected = state.dishes.firstOrNull { it.dishId == state.selectedDishId }
-    val addKcal = selected?.let { (it.kcal * state.dishQty).roundToInt() } ?: 0
-    MealTopBar(
-        title = "Meal Builder",
+    val portion = state.dishPortion
+    val addKcal = selected?.let { (it.kcal * portion).roundToInt() } ?: 0
+    val verb = if (state.pickerMode == PickerMode.LogOnce) "Log" else "Add"
+
+    MealScaffold(
+        contextLabel = "Dish picker",
         onBack = onBack,
-        trailing = {
-            Icon(Icons.Filled.Info, contentDescription = null, tint = InkMuted, modifier = Modifier.padding(6.dp))
-            Box(Modifier.size(32.dp).clip(CircleShape).background(Mint), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = OnMint, modifier = Modifier.size(18.dp))
-            }
+        footer = {
+            PrimaryButton(
+                if (selected != null) "$verb ${selected.nameEn} to meal · +$addKcal kcal" else "Choose a dish",
+                onClick = { vm.confirmDish() },
+                enabled = selected != null,
+                showArrow = false,
+            )
+            SecondaryButton("Back to meal", onClick = onBack)
         },
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(Mint))
-            Text("  Add Dish to Combination", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.Close, contentDescription = "Close", tint = InkMuted, modifier = Modifier.clickable(onClick = onBack))
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Mint.copy(alpha = 0.08f))
-                .border(1.dp, Mint.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Icon(Icons.Filled.Analytics, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = InkMuted)) {
-                        append("Building optimal protein density buffers post-meal glycemic surges by up to ")
-                    }
-                    withStyle(SpanStyle(color = Mint, fontWeight = FontWeight.Bold)) { append("34%") }
-                    withStyle(SpanStyle(color = InkMuted)) { append(".") }
-                },
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        SearchField(state.dishQuery, "Search catalog (e.g. eggs, anda, roti)") { vm.searchDishes(it) }
+        Text("Add Dish to Combination", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Search the catalogue, choose the portion, then add it to your meal. Edit recipe to use your own ingredients.",
+            color = InkMuted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        )
+        Spacer(Modifier.height(14.dp))
+        SearchField(state.dishQuery, "Search dishes") { vm.searchDishes(it) }
         Spacer(Modifier.height(10.dp))
-        Text("Tags:", color = InkMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("anda", "boiled", "omelette", "chai", "paratha").forEach { tag ->
                 val on = state.dishTag == tag
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(if (on) Mint else CardRest)
-                        .border(1.dp, if (on) Mint else Line, CircleShape)
-                        .clickable { vm.searchDishes(state.dishQuery, if (on) null else tag) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (on) Icon(Icons.Filled.Check, contentDescription = null, tint = OnMint, modifier = Modifier.size(14.dp))
-                    Text(if (on) "  #$tag" else "#$tag", color = if (on) OnMint else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
+                Pill("#$tag", on) { vm.searchDishes(state.dishQuery, if (on) null else tag) }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CaptureTile(Icons.Filled.QrCodeScanner, "Barcode", "Coming soon", Modifier.weight(1f), enabled = false)
-            CaptureTile(Icons.Filled.PhotoCamera, "AI Snap", "Coming soon", Modifier.weight(1f), enabled = false)
-            CaptureTile(Icons.Filled.Mic, "Voice Log", "Coming soon", Modifier.weight(1f), enabled = false)
         }
         Spacer(Modifier.height(14.dp))
 
-        if (selected != null) {
+        if (state.dishes.isEmpty()) {
+            EmptyHint("No dishes match. Try another word, or create your own recipe.")
+        }
+        state.dishes.forEach { dish ->
+            val isSelected = dish.dishId == state.selectedDishId
+            val shownPortion = if (isSelected) portion else 1.0
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .padding(bottom = 10.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(CardRest)
-                    .border(1.dp, Mint.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                    .background(if (isSelected) SelectedTint else CardRest)
+                    .border(1.dp, if (isSelected) Mint.copy(alpha = 0.7f) else Line, RoundedCornerShape(18.dp))
+                    .clickable { vm.selectDish(dish.dishId) }
                     .padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.Top) {
-                    Box(
-                        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Canvas),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.BakeryDining, contentDescription = null, tint = Mint)
+                    Column(Modifier.weight(1f)) {
+                        Text(dish.nameEn, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            listOfNotNull(
+                                dish.servingGrams?.let { "1 ${dish.unit} ≈ ${it.roundToInt()} g" } ?: "1 ${dish.unit}",
+                                "${dish.kcal.roundToInt()} kcal",
+                                dish.detail.takeIf { it.isNotBlank() && !isSelected },
+                            ).joinToString(" · "),
+                            color = InkMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        )
                     }
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(selected.nameEn, color = Ink, fontWeight = FontWeight.Bold)
-                        Text(selected.detail.ifBlank { "Catalog dish" }, color = InkMuted, fontSize = 12.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            Modifier.clip(CircleShape).background(Mint.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Filled.Verified, contentDescription = null, tint = Mint, modifier = Modifier.size(12.dp))
-                            Text("  Clinical Satiety Anchor", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    Icon(
-                        Icons.Filled.DeleteOutline,
-                        contentDescription = "Clear",
-                        tint = InkMuted,
-                        modifier = Modifier.clickable { vm.selectDish("") },
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                    StepChip { vm.setDishQty(state.dishQty - 1) }
-                    Text("${state.dishQty}", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
-                    StepChip(plus = true) { vm.setDishQty(state.dishQty + 1) }
-                }
-                if (selected.preps.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text("Preparation Style", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        selected.preps.forEach { prep ->
-                            val on = state.dishPrep == prep
-                            Row(
-                                Modifier
-                                    .clip(CircleShape)
-                                    .background(if (on) Mint.copy(alpha = 0.14f) else Canvas)
-                                    .border(1.dp, if (on) Mint else Line, CircleShape)
-                                    .clickable { vm.setDishPrep(prep) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (on) Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-                                Text(if (on) "  $prep" else prep, color = if (on) Mint else Ink, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MacroUnderline("ENERGY", "~${(selected.kcal * state.dishQty).roundToInt()} kcal", Mint)
-                    MacroUnderline("PROTEIN", "${(selected.proteinG * state.dishQty).roundToInt()}g", Cyan)
-                    MacroUnderline("CARBS", "${(selected.carbsG * state.dishQty).roundToInt()}g", Amber)
-                    MacroUnderline("FATS", "${(selected.fatG * state.dishQty).roundToInt()}g", InkMuted)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        state.dishes.filter { it.dishId != state.selectedDishId }.forEach { dish ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardRest)
-                    .border(1.dp, Line, RoundedCornerShape(14.dp))
-                    .clickable { vm.selectDish(dish.dishId) }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(dish.nameEn, color = Ink, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${dish.detail.ifBlank { "Catalog" }} · ~${dish.kcal.roundToInt()} kcal · ${dish.proteinG.roundToInt()}g Protein",
-                        color = InkMuted,
+                        "Edit recipe",
+                        color = Mint,
                         fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, Mint.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                            .clickable { vm.editDishAsRecipe(dish, shownPortion) }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                     )
                 }
-                Box(Modifier.size(28.dp).clip(CircleShape).background(Mint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp))
+                if (isSelected) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Portion", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text("${addKcal} kcal", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    PortionEditor(
+                        portion = portion,
+                        servingGrams = dish.servingGrams,
+                        onPortion = { vm.setDishPortion(it) },
+                    )
+                    if (dish.preps.isNotEmpty()) {
+                        Spacer(Modifier.height(14.dp))
+                        Text("Preparation", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            dish.preps.forEach { prep -> Pill(prep, state.dishPrep == prep) { vm.setDishPrep(prep) } }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        MacroUnderline("PROTEIN", "${(dish.proteinG * portion).roundToInt()} g", Cyan)
+                        MacroUnderline("CARBS", "${(dish.carbsG * portion).roundToInt()} g", Amber)
+                        MacroUnderline("FAT", "${(dish.fatG * portion).roundToInt()} g", InkMuted)
+                    }
+                } else if (dish.servingGrams == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Gram measurement unavailable for this dish.", color = InkMuted, fontSize = 11.sp)
                 }
             }
         }
-
-        Spacer(Modifier.height(8.dp))
-        if (selected != null) {
-            val verb = if (state.pickerMode == PickerMode.LogOnce) "Log" else "Add"
-            PrimaryButton(
-                "$verb ${state.dishQty} ${selected.nameEn} to Meal (+$addKcal kcal)",
-                onClick = { vm.confirmDish() },
-                showArrow = false,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
         Text(
-            "Or create custom recipe",
+            "Create a custom recipe",
             color = Mint,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().clickable { vm.openRecipe() }.padding(bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth().clickable { vm.openRecipe() }.padding(vertical = 12.dp),
         )
     }
 }
+
+// ───────────────────────────── Add ingredient ─────────────────────────────
 
 @Composable
 fun IngredientScreen(onBack: () -> Unit) {
@@ -748,391 +635,511 @@ fun IngredientScreen(onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { if (state.ingredients.isEmpty()) vm.searchIngredients("", "all") }
     val selected = state.ingredients.firstOrNull { it.id == state.selectedIngredientId }
-    val factor = state.ingredientGrams / 100.0
+    val qtyError = PortionMath.quantityError(state.ingredientQty, state.ingredientUnit)
+    val grams = if (qtyError == null) PortionMath.toGrams(state.ingredientQty.toDouble(), state.ingredientUnit) else 0.0
+    val factor = grams / 100.0
     val addKcal = selected?.let { (it.kcalPer100g * factor).roundToInt() } ?: 0
 
-    MealTopBar(
-        title = "Add Ingredient / Item",
+    MealScaffold(
+        contextLabel = "Personal recipe",
         onBack = onBack,
         backIcon = Icons.Filled.Close,
-        trailing = {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(Mint), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = OnMint, modifier = Modifier.size(18.dp))
-            }
+        footer = {
+            PrimaryButton(
+                if (selected != null && qtyError == null) {
+                    "Add ${state.ingredientQty} ${state.ingredientUnit} ${selected.nameEn} to recipe"
+                } else "Add to recipe",
+                onClick = { vm.confirmIngredient() },
+                enabled = selected != null && qtyError == null,
+                showArrow = false,
+            )
+            SecondaryButton("Cancel", onClick = onBack)
         },
     ) {
-        SearchField(state.ingredientQuery, "Search ingredients, staples, or brands...") {
+        Text("Add Ingredient", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Find an ingredient and enter the amount you measured.", color = InkMuted, fontSize = 14.sp, lineHeight = 20.sp)
+        Spacer(Modifier.height(14.dp))
+        SearchField(state.ingredientQuery, "Search ingredients, e.g. rice or chawal") {
             vm.searchIngredients(it, state.ingredientCategory)
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 "all" to "All",
-                "protein" to "Proteins & Meat",
-                "veg" to "Vegetables & Greens",
-                "dairy" to "Dairy & Eggs",
-                "spice" to "Spices & Base",
-                "fat" to "Oils & Fats",
+                "protein" to "Protein",
+                "veg" to "Vegetables",
+                "dairy" to "Dairy & eggs",
+                "spice" to "Spices",
+                "fat" to "Oils & fats",
             ).forEach { (key, label) ->
-                val on = state.ingredientCategory == key
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(if (on) Mint else CardRest)
-                        .border(1.dp, if (on) Mint else Line, CircleShape)
-                        .clickable { vm.searchIngredients(state.ingredientQuery, key) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (on) Icon(Icons.Filled.Check, contentDescription = null, tint = OnMint, modifier = Modifier.size(14.dp))
-                    Text(if (on) "  $label" else label, color = if (on) OnMint else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
+                Pill(label, state.ingredientCategory == key) { vm.searchIngredients(state.ingredientQuery, key) }
             }
         }
         Spacer(Modifier.height(14.dp))
 
-        if (selected != null) {
+        if (state.ingredients.isEmpty()) EmptyHint("No ingredients match your search.")
+        state.ingredients.forEach { item ->
+            val isSelected = item.id == state.selectedIngredientId
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .padding(bottom = 10.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(CardRest)
-                    .border(1.dp, Mint.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+                    .background(if (isSelected) SelectedTint else CardRest)
+                    .border(1.dp, if (isSelected) Mint.copy(alpha = 0.7f) else Line, RoundedCornerShape(18.dp))
+                    .clickable { vm.selectIngredient(item.id) }
                     .padding(14.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Canvas), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Restaurant, contentDescription = null, tint = Mint)
-                    }
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(selected.nameEn, color = Ink, fontWeight = FontWeight.Bold)
-                        Text(selected.detail.ifBlank { "Raw ingredient" }, color = InkMuted, fontSize = 12.sp)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    StepChip { vm.setIngredientGrams((state.ingredientGrams - 10).coerceAtLeast(10)) }
-                    Text(
-                        "${state.ingredientGrams}",
-                        color = Ink,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                    )
-                    StepChip(plus = true) { vm.setIngredientGrams(state.ingredientGrams + 10) }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().clip(CircleShape).background(Canvas).padding(4.dp)) {
-                    listOf("g", "oz", "kg", "pcs").forEach { unit ->
-                        val on = unit == "g"
-                        Text(
-                            unit,
-                            color = if (on) OnMint else InkMuted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(CircleShape)
-                                .background(if (on) Mint else Color.Transparent)
-                                .padding(vertical = 8.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(50, 100, 250, 500).forEach { grams ->
-                        Text(
-                            if (grams == 50 || grams == 100) "+${grams}g" else "${grams}g",
-                            color = Ink,
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Canvas)
-                                .border(1.dp, Line, CircleShape)
-                                .clickable {
-                                    vm.setIngredientGrams(
-                                        if (grams == 50 || grams == 100) state.ingredientGrams + grams else grams,
-                                    )
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MacroUnderline("Calories", "${(selected.kcalPer100g * factor).roundToInt()} kcal", Cyan)
-                    MacroUnderline("Protein", String.format(Locale.US, "%.0f g", selected.proteinPer100g * factor), Mint)
-                    MacroUnderline("Carbs", String.format(Locale.US, "%.0f g", selected.carbsPer100g * factor), InkMuted)
-                    MacroUnderline("Fat", String.format(Locale.US, "%.1f g", selected.fatPer100g * factor), Amber)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-        }
-
-        Text("Recent & Recipe Staples", color = Ink, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        state.ingredients.filter { it.id != state.selectedIngredientId }.forEach { item ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardRest)
-                    .border(1.dp, Line, RoundedCornerShape(14.dp))
-                    .clickable { vm.selectIngredient(item.id) }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(item.nameEn, color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text("${item.kcalPer100g.roundToInt()} kcal / 100g · ${item.detail}", color = InkMuted, fontSize = 12.sp)
-                }
+                Text(item.nameEn, color = if (isSelected) Mint else Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(
-                    "+ Add",
-                    color = Mint,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    modifier = Modifier.clickable { vm.selectIngredient(item.id) },
+                    listOfNotNull(item.detail.takeIf { it.isNotBlank() }, "${item.kcalPer100g.roundToInt()} kcal per 100 g").joinToString(" · "),
+                    color = InkMuted,
+                    fontSize = 12.sp,
                 )
+                if (isSelected) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AmountField(
+                            value = state.ingredientQty,
+                            onValue = { vm.setIngredientQty(it) },
+                            suffix = state.ingredientUnit,
+                            error = qtyError != null,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        SegmentedToggle(
+                            options = listOf("g", "oz", "kg"),
+                            selectedIndex = listOf("g", "oz", "kg").indexOf(state.ingredientUnit),
+                            onSelect = { vm.setIngredientUnit(listOf("g", "oz", "kg")[it]) },
+                            modifier = Modifier.width(132.dp),
+                            height = 44.dp,
+                        )
+                    }
+                    qtyError?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = Danger, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("+50 g", false) { vm.nudgeIngredient(50.0) }
+                        Pill("+100 g", false) { vm.nudgeIngredient(100.0) }
+                        Pill("−50 g", false) { vm.nudgeIngredient(-50.0) }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Canvas)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Estimated energy", color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(if (qtyError == null) "$addKcal kcal" else "—", color = Mint, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MacroBox("PROTEIN", if (qtyError == null) String.format(Locale.US, "%.1f g", item.proteinPer100g * factor) else "—", Mint, Modifier.weight(1f))
+                        MacroBox("CARBS", if (qtyError == null) String.format(Locale.US, "%.1f g", item.carbsPer100g * factor) else "—", Cyan, Modifier.weight(1f))
+                        MacroBox("FAT", if (qtyError == null) String.format(Locale.US, "%.1f g", item.fatPer100g * factor) else "—", Amber, Modifier.weight(1f))
+                    }
+                }
             }
         }
-        if (selected != null) {
-            Spacer(Modifier.height(8.dp))
-            PrimaryButton(
-                "Add ${state.ingredientGrams}g ${selected.nameEn} (+$addKcal kcal)",
-                onClick = { vm.confirmIngredient() },
-            )
-            Spacer(Modifier.height(16.dp))
-        }
+        Spacer(Modifier.height(8.dp))
     }
 }
+
+// ───────────────────────────── Recipe editor ─────────────────────────────
 
 @Composable
 fun RecipeScreen(onBack: () -> Unit) {
     val vm = rememberFitViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val recipe = state.recipe
-    val kcal = recipe.lines.sumOf { it.kcal }
-    val protein = recipe.lines.sumOf { it.proteinG }
-    val carbs = recipe.lines.sumOf { it.carbsG }
-    val fat = recipe.lines.sumOf { it.fatG }
-    val grams = recipe.lines.sumOf { it.grams }
+    val editing = recipe.id != null || state.recipeTargetKey != null
+    val badLines = remember { mutableStateListOf<String>() }
+    val batch = recipe.basis == "batch"
+    val canSave = !state.busy && recipe.name.isNotBlank() && recipe.lines.isNotEmpty() && badLines.isEmpty()
 
-    MealTopBar(
-        title = "Create Custom Recipe",
+    MealScaffold(
+        contextLabel = if (editing) "Edit recipe" else "New recipe",
         onBack = onBack,
-        trailing = {
-            Icon(Icons.Filled.Info, contentDescription = null, tint = InkMuted, modifier = Modifier.padding(6.dp))
-            Box(Modifier.size(32.dp).clip(CircleShape).background(Mint), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = OnMint, modifier = Modifier.size(18.dp))
+        footer = {
+            PrimaryButton(
+                if (state.busy) "Saving…" else "Save personal recipe",
+                onClick = { vm.saveRecipe(true) },
+                enabled = canSave,
+                showArrow = false,
+            )
+            SecondaryButton(if (editing) "Discard changes" else "Cancel", onClick = onBack)
+            if (!editing) {
+                Text(
+                    "Save to library only",
+                    color = Mint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = canSave) { vm.saveRecipe(false) }.padding(vertical = 8.dp),
+                )
             }
         },
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardRest)
-                .border(1.dp, Line, RoundedCornerShape(16.dp))
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Restaurant, contentDescription = null, tint = Mint)
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text("Custom Recipe Builder", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Build your dish once. We calculate accurate per-serving calories and macros.", color = InkMuted, fontSize = 12.sp)
-            }
-            Text(
-                "Draft",
-                color = Cyan,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(CircleShape).background(Cyan.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Edit, contentDescription = null, tint = Cyan, modifier = Modifier.size(16.dp))
-            Text("  RECIPE NAME", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(CardRest)
-                .border(1.dp, Line, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Restaurant, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
-            BasicTextField(
-                value = recipe.name,
-                onValueChange = { value -> vm.editRecipe { it.copy(name = value) } },
-                textStyle = TextStyle(color = Ink, fontSize = 15.sp),
-                modifier = Modifier.weight(1f).padding(12.dp),
-                decorationBox = { inner ->
-                    if (recipe.name.isEmpty()) Text("Homemade Chicken Palak (Ami's Recipe)", color = InkMuted)
-                    inner()
-                },
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Text("Meal Slots", color = InkMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("lunch", "dinner", "snack").forEach { slot ->
-                val on = recipe.mealSlot == slot
-                Text(
-                    slot.replaceFirstChar { it.titlecase(Locale.US) },
-                    color = if (on) OnMint else Ink,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (on) Mint else CardRest)
-                        .border(1.dp, if (on) Mint else Line, CircleShape)
-                        .clickable { vm.editRecipe { it.copy(mealSlot = slot) } }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
+        Text(if (editing) "Edit Recipe" else "Create Recipe", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Change ingredients and amounts to match how you cook.", color = InkMuted, fontSize = 14.sp, lineHeight = 20.sp)
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Base Ingredients", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("${recipe.lines.size} raw ingredients weighed", color = InkMuted, fontSize = 12.sp)
-            }
-            Text(
-                "+ Add Item",
-                color = Mint,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .border(1.dp, Mint, CircleShape)
-                    .clickable { vm.openIngredients() }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        recipe.lines.forEach { line ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardRest)
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(line.name, color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "${line.kcal.roundToInt()} kcal · ${line.proteinG.roundToInt()}g Protein  |  ${line.grams.roundToInt()}g",
-                        color = InkMuted,
-                        fontSize = 12.sp,
-                    )
-                }
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = null,
-                    tint = InkMuted,
-                    modifier = Modifier.clickable {
-                        vm.editRecipe { draft ->
-                            draft.copy(lines = draft.lines.filterNot { it.ingredientId == line.ingredientId && it.grams == line.grams })
-                        }
-                    },
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
+
+        // Name + live per-serving energy
         Column(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(CardRest)
-                .border(1.dp, Line, RoundedCornerShape(18.dp))
-                .padding(14.dp),
+                .background(SelectedTint)
+                .border(1.dp, Mint.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                .padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Analytics, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
-                Text(
-                    "  PER SERVING (~${if (grams > 0) grams.roundToInt() else 0}G)",
-                    color = Ink,
-                    fontWeight = FontWeight.SemiBold,
+                BasicTextField(
+                    value = recipe.name,
+                    onValueChange = { value -> vm.editRecipe { it.copy(name = value.take(60)) } },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                    cursorBrush = SolidColor(Mint),
                     modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (recipe.name.isEmpty()) Text("Recipe name", color = InkMuted, fontSize = 17.sp)
+                        inner()
+                    },
                 )
-                Text(
-                    "Calibrated",
-                    color = Mint,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(CircleShape).background(Mint.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                Text("${recipe.perServingKcal.roundToInt()} kcal", color = Mint, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(start = 12.dp))
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${kcal.roundToInt()}", color = Ink, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                Text(" kcal / serving", color = InkMuted, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-                Text("  Diabetic Safe (GI < 25)", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Per serving" + if (recipe.perServingGrams > 0) " · ~${recipe.perServingGrams.roundToInt()} g" else "",
+                color = InkMuted,
+                fontSize = 12.sp,
+            )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MacroBox("PROTEIN", "${protein.roundToInt()}g", Mint, Modifier.weight(1f))
-                MacroBox("CARBS", "${carbs.roundToInt()}g", Cyan, Modifier.weight(1f))
-                MacroBox("FATS", "${fat.roundToInt()}g", Amber, Modifier.weight(1f))
+                MacroBox("PROTEIN", "${recipe.perServingProtein.roundToInt()} g", Mint, Modifier.weight(1f))
+                MacroBox("CARBS", "${recipe.perServingCarbs.roundToInt()} g", Cyan, Modifier.weight(1f))
+                MacroBox("FAT", "${recipe.perServingFat.roundToInt()} g", Amber, Modifier.weight(1f))
             }
         }
-        if (state.error != null) Text(state.error ?: "", color = Color(0xFFFFB4AB))
+
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier
-                    .weight(1f)
-                    .height(52.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, Line, CircleShape)
-                    .clickable { vm.saveRecipe(false) },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.Bookmark, contentDescription = null, tint = Ink)
-                Text("  Save to Library", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-            PrimaryButton(
-                "Save & Add to Meal",
-                onClick = { vm.saveRecipe(true) },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1.2f),
+        FieldCard {
+            SectionLabel(
+                "Recipe amounts",
+                info = "One serving: the amounts below are what you eat. Whole batch: amounts are for the whole pot, divided by the number of servings.",
             )
+            SegmentedToggle(
+                options = listOf("One serving", "Whole batch"),
+                selectedIndex = if (batch) 1 else 0,
+                onSelect = { index -> vm.editRecipe { it.copy(basis = if (index == 0) "serving" else "batch") } },
+                modifier = Modifier.fillMaxWidth(),
+                height = 44.dp,
+            )
+            if (batch) {
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Servings", color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    RoundStepButton(plus = false, enabled = recipe.servings > 1, onClick = { vm.editRecipe { it.copy(servings = (it.servings - 1).coerceAtLeast(1)) } })
+                    Text("${recipe.servings}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.width(48.dp), textAlign = TextAlign.Center)
+                    RoundStepButton(plus = true, enabled = recipe.servings < 50, onClick = { vm.editRecipe { it.copy(servings = (it.servings + 1).coerceAtMost(50)) } })
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Cooked batch weight", color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text("Optional", color = InkMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 10.dp))
+                    AmountField(
+                        value = recipe.batchGrams?.let { if (it == it.toInt().toDouble()) it.toInt().toString() else it.toString() }.orEmpty(),
+                        onValue = { text ->
+                            val cleaned = text.filter { it.isDigit() || it == '.' }.take(7)
+                            vm.editRecipe { it.copy(batchGrams = cleaned.toDoubleOrNull()?.takeIf { v -> v > 0 }) }
+                        },
+                        suffix = "g",
+                        error = false,
+                        modifier = Modifier.width(120.dp),
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(16.dp))
+
+        Spacer(Modifier.height(14.dp))
+        FieldCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ingredients", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Text(
+                    "+ Add ingredient",
+                    color = Mint,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clip(CircleShape).clickable { vm.openIngredients() }.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+            if (recipe.lines.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("No ingredients yet. Add the first one to see calories.", color = InkMuted, fontSize = 13.sp)
+            }
+            recipe.lines.forEachIndexed { index, line ->
+                key("${index}_${line.ingredientId}_${line.name}") {
+                    val rowKey = "${index}_${line.ingredientId}"
+                    var text by remember { mutableStateOf(if (line.grams > 0) line.grams.roundToInt().toString() else "") }
+                    val editable = line.grams > 0
+                    val error = if (editable) PortionMath.quantityError(text, "g") else null
+                    LaunchedEffect(error) {
+                        if (error != null) { if (rowKey !in badLines) badLines.add(rowKey) } else badLines.remove(rowKey)
+                    }
+                    DisposableEffect(rowKey) { onDispose { badLines.remove(rowKey) } }
+                    Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(1.dp).background(Line))
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(line.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(
+                                "${line.kcal.roundToInt()} kcal · ${line.proteinG.roundToInt()} g protein",
+                                color = InkMuted,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        if (editable) {
+                            AmountField(
+                                value = text,
+                                onValue = { input ->
+                                    text = input.filter { it.isDigit() || it == '.' }.take(7)
+                                    if (PortionMath.quantityError(text, "g") == null) vm.setRecipeLineGrams(index, text.toDouble())
+                                },
+                                suffix = "g",
+                                error = error != null,
+                                modifier = Modifier.width(110.dp),
+                            )
+                        } else {
+                            Text("1 serving", color = InkMuted, fontSize = 13.sp)
+                        }
+                    }
+                    error?.let { Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+                    Text(
+                        "Remove",
+                        color = Danger,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 6.dp).clickable { vm.removeRecipeLine(index) },
+                    )
+                }
+            }
+        }
+        state.error?.let {
+            Spacer(Modifier.height(12.dp))
+            InlineError(it)
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
+// ───────────────────────────── Shared pieces ─────────────────────────────
+
 @Composable
-private fun MealTopBar(
-    title: String,
+private fun MealScaffold(
+    contextLabel: String,
     onBack: () -> Unit,
     backIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
     trailing: @Composable () -> Unit = {},
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Canvas).statusBarsPadding().navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(backIcon, contentDescription = "Back", tint = Ink, modifier = Modifier.clickable(onClick = onBack).padding(8.dp))
-            Text(title, color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(CardRest)
+                    .border(1.dp, Line, CircleShape)
+                    .clickable(onClick = onBack)
+                    .semantics { contentDescription = "Back" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(backIcon, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+            }
+            Text("FitPath", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 12.dp))
+            Spacer(Modifier.weight(1f))
             trailing()
+            Text(contextLabel, color = InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
             content()
+        }
+        if (footer != null) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            Column(
+                Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { footer() }
+        }
+    }
+}
+
+/**
+ * Portion control shared by staples, dish picker and plate rows: gram field (when the catalogue
+ * knows the serving weight) plus ½ / 1 / 1½ / 2 serving chips.
+ */
+@Composable
+private fun PortionEditor(portion: Double, servingGrams: Double?, onPortion: (Double) -> Unit) {
+    var text by remember { mutableStateOf(servingGrams?.let { PortionMath.portionToGrams(portion, it).toString() }.orEmpty()) }
+    LaunchedEffect(portion, servingGrams) {
+        if (servingGrams != null) {
+            val grams = PortionMath.portionToGrams(portion, servingGrams)
+            if (text.toIntOrNull() != grams) text = grams.toString()
+        }
+    }
+    val typedPortion = if (servingGrams != null) text.toIntOrNull()?.let { PortionMath.gramsToPortion(it.toDouble(), servingGrams) } else null
+    val outOfRange = servingGrams != null && (typedPortion == null || typedPortion < PortionMath.MIN_PORTION || typedPortion > PortionMath.MAX_PORTION)
+    Column(Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            PortionMath.servingChips.forEach { chip ->
+                Pill(PortionMath.servingsText(chip), abs(portion - chip) < 0.01) { onPortion(chip) }
+            }
+        }
+        if (servingGrams != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AmountField(
+                    value = text,
+                    onValue = { input ->
+                        text = input.filter { it.isDigit() }.take(5)
+                        val grams = text.toIntOrNull()
+                        if (grams != null && grams > 0) {
+                            val p = PortionMath.gramsToPortion(grams.toDouble(), servingGrams)
+                            if (p in PortionMath.MIN_PORTION..PortionMath.MAX_PORTION) onPortion(p)
+                        }
+                    },
+                    suffix = "g",
+                    error = outOfRange,
+                    modifier = Modifier.width(120.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                Text(PortionMath.servingsText(portion), color = InkMuted, fontSize = 13.sp)
+            }
+            if (outOfRange) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Enter ${PortionMath.portionToGrams(PortionMath.MIN_PORTION, servingGrams)}–${PortionMath.portionToGrams(PortionMath.MAX_PORTION, servingGrams)} g.",
+                    color = Danger,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmountField(
+    value: String,
+    onValue: (String) -> Unit,
+    suffix: String,
+    error: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Canvas)
+            .border(1.dp, if (error) Danger else Line, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValue,
+            singleLine = true,
+            textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End),
+            cursorBrush = SolidColor(Mint),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.weight(1f),
+        )
+        Text(suffix, color = InkMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (selected) Mint else Canvas)
+            .border(1.dp, if (selected) Mint else Line, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = if (selected) OnMint else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SelectDot(selected: Boolean) {
+    if (selected) {
+        Box(Modifier.size(26.dp).clip(CircleShape).background(Mint), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = OnMint, modifier = Modifier.size(16.dp))
+        }
+    } else {
+        Box(Modifier.size(26.dp).clip(CircleShape).border(1.5.dp, Line, CircleShape))
+    }
+}
+
+@Composable
+private fun OutlineAction(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.dp, Mint.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp))
+        Text("  $label", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Text(
+        text,
+        color = InkMuted,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.dp, Line, RoundedCornerShape(14.dp))
+            .padding(18.dp),
+    )
+}
+
+@Composable
+private fun InlineError(message: String, actionLabel: String? = null, onAction: () -> Unit = {}) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Danger.copy(alpha = 0.10f))
+            .border(1.dp, Danger.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = Danger, modifier = Modifier.size(20.dp))
+        Text(message, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        if (actionLabel != null) {
+            Text(actionLabel, color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clickable(onClick = onAction).padding(start = 10.dp))
         }
     }
 }
@@ -1145,15 +1152,16 @@ private fun SearchField(value: String, hint: String, onChange: (String) -> Unit)
             .clip(RoundedCornerShape(16.dp))
             .background(CardRest)
             .border(1.dp, Line, RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Search, contentDescription = null, tint = InkMuted)
+        Icon(Icons.Filled.Search, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
         BasicTextField(
             value = value,
             onValueChange = onChange,
             textStyle = TextStyle(color = Ink, fontSize = 15.sp),
-            modifier = Modifier.weight(1f).padding(12.dp),
+            cursorBrush = SolidColor(Mint),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 14.dp),
             singleLine = true,
             decorationBox = { inner ->
                 if (value.isEmpty()) Text(hint, color = InkMuted)
@@ -1161,46 +1169,13 @@ private fun SearchField(value: String, hint: String, onChange: (String) -> Unit)
             },
         )
         if (value.isNotEmpty()) {
-            Icon(Icons.Filled.Close, contentDescription = "Clear", tint = InkMuted, modifier = Modifier.clickable { onChange("") }.size(18.dp))
-        } else {
-            Icon(Icons.Filled.Mic, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = "Clear search",
+                tint = InkMuted,
+                modifier = Modifier.size(20.dp).clickable { onChange("") },
+            )
         }
-    }
-}
-
-@Composable
-private fun SlotPickCard(
-    title: String,
-    caption: String,
-    icon: ImageVector,
-    selected: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Mint else CardRest)
-            .border(1.dp, if (selected) Mint else Line, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = if (selected) OnMint else InkMuted, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.height(10.dp))
-        Text(
-            title,
-            color = if (selected) OnMint else Ink,
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            maxLines = 1,
-        )
-        Text(
-            caption,
-            color = if (selected) OnMint.copy(alpha = 0.8f) else InkMuted,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            maxLines = 2,
-        )
     }
 }
 
@@ -1220,118 +1195,11 @@ private fun MacroBox(label: String, value: String, color: Color, modifier: Modif
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(label, color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
 
-@Composable
-private fun CaptureTile(
-    icon: ImageVector,
-    title: String,
-    caption: String,
-    modifier: Modifier,
-    enabled: Boolean = true,
-) {
-    val tint = if (enabled) Mint else InkMuted.copy(alpha = 0.55f)
-    val titleColor = if (enabled) Ink else InkMuted.copy(alpha = 0.7f)
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(CardRest.copy(alpha = if (enabled) 1f else 0.55f))
-            .border(1.dp, Line, RoundedCornerShape(14.dp))
-            .padding(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Text(title, color = titleColor, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-        Text(caption, color = InkMuted, fontSize = 10.sp)
-    }
-}
-
-@Composable
-private fun StepChip(plus: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(CardHighest)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(if (plus) Icons.Filled.Add else Icons.Filled.Remove, contentDescription = null, tint = Mint)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PlateItemCard(item: PlateItem, onChange: (PlateItem) -> Unit) {
-    val line = CalorieMath.line(item.kcalPerServing, item.proteinPer, item.carbsPer, item.fatPer, item.addedFatKcal, item.portion, item.oilLevel)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardRest)
-            .border(1.dp, Line, RoundedCornerShape(16.dp))
-            .padding(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Canvas), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Restaurant, contentDescription = null, tint = Mint, modifier = Modifier.size(20.dp))
-            }
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(item.name, color = Ink, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                Text(item.detail.ifBlank { item.unit }, color = InkMuted, fontSize = 12.sp, maxLines = 2)
-            }
-            Text("~${line.kcal} kcal", color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Quantity", color = InkMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            StepChip { onChange(item.copy(portion = (item.portion - 0.5).coerceAtLeast(0.5))) }
-            Text(
-                if (item.portion == item.portion.toInt().toDouble()) item.portion.toInt().toString() else String.format(Locale.US, "%.1f", item.portion),
-                color = Ink,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            StepChip(plus = true) { onChange(item.copy(portion = (item.portion + 0.5).coerceAtMost(12.0))) }
-        }
-        if (item.oilLevel != null || item.addedFatKcal > 0) {
-            Spacer(Modifier.height(10.dp))
-            Text("Cooking Ghee / Oil Prep", color = InkMuted, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf("light" to "Light (8g)", "normal" to "Normal (14g)", "rich" to "Rich (22g)").forEach { (level, label) ->
-                    val on = item.oilLevel == level || (item.oilLevel == null && level == "normal")
-                    Text(
-                        if (on) "$label ✓" else label,
-                        color = if (on) OnMint else Ink,
-                        fontSize = 11.sp,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (on) Mint else Canvas)
-                            .clickable { onChange(item.copy(oilLevel = level)) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 6.dp)) {
-                Icon(Icons.Filled.Info, contentDescription = null, tint = InkMuted, modifier = Modifier.size(12.dp).padding(top = 1.dp))
-                Text(
-                    "Oil adjusts cooking fat only — not the whole dish.",
-                    color = InkMuted,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    modifier = Modifier.padding(start = 6.dp).weight(1f),
-                )
-            }
-        } else if (!item.prep.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text("Cooking Style", color = InkMuted, fontSize = 12.sp)
-            Text(item.prep ?: "", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
+private fun unitText(portion: Double, unit: String): String {
+    val plural = if (portion > 1.0 && !unit.endsWith("s")) "${unit}s" else unit
+    return "${PortionMath.label(portion)} $plural"
 }

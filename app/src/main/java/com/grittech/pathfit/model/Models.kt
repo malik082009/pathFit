@@ -92,6 +92,8 @@ data class CommonItem(
     val carbsG: Double = 0.0,
     val fatG: Double = 0.0,
     val addedFatKcal: Double = 0.0,
+    /** Grams in one [unit], when the catalog provides it. */
+    val servingGrams: Double? = null,
 )
 
 data class CommonCard(
@@ -117,6 +119,8 @@ data class DishHit(
     val preps: List<String> = emptyList(),
     val unit: String = "serving",
     val slug: String = "",
+    /** Grams in one serving; null when the catalog has no gram weight for this dish. */
+    val servingGrams: Double? = null,
 )
 
 data class IngredientHit(
@@ -145,6 +149,7 @@ data class PlateItem(
     val addedFatKcal: Double = 0.0,
     val oilLevel: String? = null,
     val prep: String? = null,
+    val servingGrams: Double? = null,
 )
 
 data class CustomMealDraft(
@@ -164,10 +169,23 @@ data class RecipeLine(
 )
 
 data class RecipeDraft(
+    /** Set when editing a saved recipe; null for a new one. */
+    val id: String? = null,
     val name: String = "",
     val mealSlot: String = "lunch",
     val lines: List<RecipeLine> = emptyList(),
-)
+    /** "serving": amounts are for one serving. "batch": amounts are for the whole pot. */
+    val basis: String = "serving",
+    val servings: Int = 1,
+    val batchGrams: Double? = null,
+) {
+    private val divisor get() = if (basis == "batch") servings.coerceAtLeast(1) else 1
+    val perServingKcal get() = lines.sumOf { it.kcal } / divisor
+    val perServingProtein get() = lines.sumOf { it.proteinG } / divisor
+    val perServingCarbs get() = lines.sumOf { it.carbsG } / divisor
+    val perServingFat get() = lines.sumOf { it.fatG } / divisor
+    val perServingGrams get() = lines.sumOf { it.grams } / divisor
+}
 
 data class UsualItem(
     val dishId: String? = null,

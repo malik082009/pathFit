@@ -851,6 +851,63 @@ object WeightRules {
     }
 }
 
+/** Portion / quantity conversions used by the meal builder. */
+object PortionMath {
+    const val MIN_PORTION = 0.25
+    const val MAX_PORTION = 12.0
+    const val MAX_GRAMS = 5000.0
+    private const val GRAMS_PER_OUNCE = 28.3495
+
+    /** Quick-pick servings shown as chips. */
+    val servingChips = listOf(0.5, 1.0, 1.5, 2.0)
+
+    fun gramsToPortion(grams: Double, servingGrams: Double): Double =
+        (grams / servingGrams * 100).roundToInt() / 100.0
+
+    fun portionToGrams(portion: Double, servingGrams: Double): Int = (portion * servingGrams).roundToInt()
+
+    fun clampPortion(portion: Double): Double = portion.coerceIn(MIN_PORTION, MAX_PORTION)
+
+    /** "½", "1", "1½", "2¾" … falls back to two decimals for odd values. */
+    fun label(portion: Double): String {
+        val whole = portion.toInt()
+        val frac = portion - whole
+        val glyph = when {
+            abs(frac) < 0.005 -> ""
+            abs(frac - 0.25) < 0.005 -> "¼"
+            abs(frac - 0.5) < 0.005 -> "½"
+            abs(frac - 0.75) < 0.005 -> "¾"
+            else -> return String.format(Locale.US, "%.2f", portion).trimEnd('0').trimEnd('.')
+        }
+        return when {
+            whole == 0 -> glyph
+            else -> "$whole$glyph"
+        }
+    }
+
+    fun servingsText(portion: Double): String {
+        val text = label(portion)
+        return if (portion <= 1.0) "$text serving" else "$text servings"
+    }
+
+    fun toGrams(quantity: Double, unit: String): Double = when (unit) {
+        "kg" -> quantity * 1000.0
+        "oz" -> quantity * GRAMS_PER_OUNCE
+        else -> quantity
+    }
+
+    /** Null when the amount can be saved, otherwise a short message for the field. */
+    fun quantityError(text: String, unit: String): String? {
+        val value = text.trim().toDoubleOrNull() ?: return "Enter an amount."
+        if (value <= 0.0) return "Amount must be greater than 0."
+        if (toGrams(value, unit) > MAX_GRAMS) return "That's over 5 kg. Enter a smaller amount."
+        return null
+    }
+
+    fun scaleLine(kcal: Double, oldGrams: Double, newGrams: Double): Double =
+        if (oldGrams <= 0.0) kcal else kcal * newGrams / oldGrams
+}
+
 /** Ordered onboarding steps: drives the progress header and routing. */
 object OnboardingFlow {
     val steps = listOf("About you", "Biometrics", "Activity", "Weight", "Pace", "Diet")
@@ -909,6 +966,16 @@ object LocalCatalog {
                 item("dish-fruit-chaat", "Fruit Chaat", 1.0, 140, "bowl", 2.0, 28.0, 2.0, 0.0),
             )),
         ),
+    )
+
+    /** Grams per unit, so the portion editor can offer gram input offline. */
+    private val servingGramsById = mapOf(
+        "dish-boiled-egg" to 50.0, "dish-masala-egg" to 55.0, "dish-farm-egg" to 50.0, "dish-egg-white" to 33.0,
+        "dish-cheese-omelette" to 120.0, "dish-anda-ghotala" to 150.0, "dish-shami-kabab" to 45.0,
+        "dish-chicken-pasanday" to 240.0, "dish-roti" to 40.0, "dish-aloo-paratha" to 110.0,
+        "dish-plain-paratha" to 79.0, "dish-elaichi-chai" to 150.0, "dish-daal-masoor" to 180.0,
+        "dish-chicken-karahi" to 240.0, "dish-mixed-sabzi" to 150.0, "dish-naan" to 90.0,
+        "dish-daal-moong" to 180.0, "dish-biscuit" to 12.0, "dish-fruit-chaat" to 150.0,
     )
 
     fun dishes(): List<DishHit> = listOf(
@@ -978,7 +1045,7 @@ object LocalCatalog {
             "dish-mixed-sabzi", "Mixed Sabzi", "Seasonal", 160.0, 4.0, 16.0, 8.0, 50.0,
             tags = listOf("sabzi"), unit = "katori", slug = "mixed-sabzi",
         ),
-    )
+    ).map { it.copy(servingGrams = servingGramsById[it.dishId]) }
 
     fun ingredients(): List<IngredientHit> = listOf(
         IngredientHit("ing-chicken-breast", "Chicken Breast", "Raw, boneless & skinless cuts", "protein", 120.0, 25.0, 0.0, 1.8),
@@ -1003,7 +1070,7 @@ object LocalCatalog {
         carbs: Double,
         fat: Double,
         addedFat: Double,
-    ) = CommonItem(id, name, portion, (kcalEach * portion).roundToInt(), unit, protein, carbs, fat, addedFat)
+    ) = CommonItem(id, name, portion, (kcalEach * portion).roundToInt(), unit, protein, carbs, fat, addedFat, servingGramsById[id])
 }
 
 fun formatCount(value: Int): String = String.format(Locale.US, "%,d", value)
