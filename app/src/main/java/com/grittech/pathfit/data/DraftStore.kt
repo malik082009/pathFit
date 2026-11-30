@@ -27,6 +27,7 @@ class DraftStore(context: Context) {
         if (draft.regionKey == null) put("regionKey", JSONObject.NULL) else put("regionKey", draft.regionKey)
         put("locationLabel", draft.locationLabel)
         put("dateOfBirth", draft.dateOfBirth)
+        put("gender", draft.gender)
         put("sexAtBirth", draft.sexAtBirth)
         put("heightCm", draft.heightCm)
         put("heightUnit", draft.heightUnit)
@@ -45,14 +46,15 @@ class DraftStore(context: Context) {
     private fun decode(json: JSONObject) = OnboardingDraft(
         onboardingStep = json.optString("onboardingStep", "about_you"),
         displayName = json.optString("displayName"),
-        countryCode = json.optString("countryCode", "PK"),
+        countryCode = json.optString("countryCode", ""),
         regionKey = when {
             !json.has("regionKey") || json.isNull("regionKey") -> null
             else -> PlaceResolver.migrateRegionKey(json.optString("regionKey").ifBlank { null })
         },
-        locationLabel = json.optString("locationLabel", "Lahore, Punjab"),
-        dateOfBirth = json.optString("dateOfBirth", "1998-05-14"),
-        sexAtBirth = json.optString("sexAtBirth", "male"),
+        locationLabel = json.optString("locationLabel", ""),
+        dateOfBirth = json.optString("dateOfBirth", ""),
+        gender = json.optString("gender").ifBlank { json.optString("sexAtBirth", "") },
+        sexAtBirth = json.optString("sexAtBirth", ""),
         heightCm = json.optInt("heightCm", 178),
         heightUnit = json.optString("heightUnit", "cm"),
         weightKg = json.optDouble("weightKg", 78.5),

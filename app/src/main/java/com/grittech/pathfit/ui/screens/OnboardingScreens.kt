@@ -1,8 +1,15 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package com.grittech.pathfit.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,58 +24,52 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
-import android.content.pm.PackageManager
-import android.location.Geocoder
-import android.location.LocationManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Female
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Male
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Pool
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SportsTennis
 import androidx.compose.material.icons.filled.TrendingDown
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Transgender
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Weekend
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -76,463 +77,502 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grittech.pathfit.domain.PaceLogic
 import com.grittech.pathfit.domain.PlaceResolver
 import com.grittech.pathfit.domain.ProfileRules
+import com.grittech.pathfit.domain.WeightRules
 import com.grittech.pathfit.model.RegionOption
+import com.grittech.pathfit.ui.components.FieldCard
+import com.grittech.pathfit.ui.components.OnboardHeader
 import com.grittech.pathfit.ui.components.PrimaryButton
+import com.grittech.pathfit.ui.components.RoundStepButton
+import com.grittech.pathfit.ui.components.SectionLabel
+import com.grittech.pathfit.ui.components.SegmentedToggle
+import com.grittech.pathfit.ui.components.SelectedTint
 import com.grittech.pathfit.ui.components.rememberFitViewModel
+import com.grittech.pathfit.ui.theme.Amber
 import com.grittech.pathfit.ui.theme.Canvas
 import com.grittech.pathfit.ui.theme.CardHighest
 import com.grittech.pathfit.ui.theme.CardRest
 import com.grittech.pathfit.ui.theme.Cyan
+import com.grittech.pathfit.ui.theme.Danger
 import com.grittech.pathfit.ui.theme.Ink
 import com.grittech.pathfit.ui.theme.InkMuted
 import com.grittech.pathfit.ui.theme.Line
 import com.grittech.pathfit.ui.theme.Mint
 import com.grittech.pathfit.ui.theme.OnMint
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private const val MIN_AGE_YEARS = 13
+
+// ───────────────────────────── Step 1 · About you ─────────────────────────────
 
 @Composable
 fun AboutScreen(onNext: () -> Unit) {
     val vm = rememberFitViewModel()
     val draft = vm.state.collectAsStateWithLifecycle().value.draft
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var pickPlace by remember { mutableStateOf(false) }
     var placeQuery by remember { mutableStateOf("") }
-    var browseCountry by remember { mutableStateOf(draft.countryCode.ifBlank { "PK" }) }
-    var browseRegion by remember { mutableStateOf(draft.regionKey) }
+    val deviceCountry = remember { PlaceResolver.supportedCountry(Locale.getDefault().country) }
+    var browseCountry by remember { mutableStateOf(draft.countryCode.ifBlank { deviceCountry ?: "PK" }) }
+    var browseRegion by remember {
+        mutableStateOf(draft.regionKey ?: PlaceResolver.regionsFor(browseCountry).firstOrNull()?.key)
+    }
+    var detecting by remember { mutableStateOf(false) }
+    var usingCurrent by rememberSaveable { mutableStateOf(false) }
     var locationHint by remember { mutableStateOf<String?>(null) }
-    fun applyPlace(option: RegionOption) {
+
+    fun applyPlace(option: RegionOption, current: Boolean) {
         vm.editDraft {
-            it.copy(
-                locationLabel = option.label,
-                countryCode = option.countryCode,
-                regionKey = option.regionKey,
-            )
+            it.copy(locationLabel = option.label, countryCode = option.countryCode, regionKey = option.regionKey)
         }
         browseCountry = option.countryCode
         browseRegion = option.regionKey
+        usingCurrent = current
         pickPlace = false
         locationHint = null
     }
-    fun useCurrentLocation() {
-        val resolved = resolveDevicePlace(context)
-        if (resolved != null) {
-            applyPlace(resolved)
-        } else {
-            locationHint = "Location unavailable. Choose a country, region, and city below."
+
+    fun detectLocation() {
+        if (detecting) return
+        detecting = true
+        locationHint = null
+        scope.launch {
+            when (val result = lookupDevicePlace(context)) {
+                is PlaceLookup.Found -> applyPlace(result.place, current = true)
+                PlaceLookup.NoPermission -> locationHint = "Location access is off. Search for your city instead."
+                PlaceLookup.ServicesOff -> locationHint = "Turn on device location, or search for your city."
+                PlaceLookup.Unavailable -> locationHint = "Couldn't detect your location. Search for your city instead."
+            }
+            detecting = false
         }
     }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
-        if (grants.values.any { it }) useCurrentLocation()
-        else locationHint = "Permission denied. Choose a country, region, and city below."
+        if (grants.values.any { it }) detectLocation()
+        else locationHint = "Location access was declined. Search for your city instead."
     }
+
+    val hasPlace = draft.locationLabel.isNotBlank() && draft.countryCode.isNotBlank()
+
     OnboardScaffold(
         footer = {
             PrimaryButton(
-                "Continue to Biometrics",
+                "Continue",
                 onClick = {
                     vm.markStep("biometrics")
                     onNext()
                 },
-                enabled = draft.displayName.isNotBlank() && draft.locationLabel.isNotBlank() && draft.countryCode.isNotBlank(),
+                enabled = draft.displayName.isNotBlank() && hasPlace,
             )
         },
     ) {
-        StepHeading("STEP 1 OF 5 • ABOUT YOU", "About You", "Personalize your profile and calibrate your regional food catalog.", 0.2f)
-        Spacer(Modifier.height(28.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("What should we call you?", color = InkMuted, fontSize = 13.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-                Text("  Required", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
+        OnboardHeader(1, "About You", "Personalize your profile and food catalog.")
+        Spacer(Modifier.height(24.dp))
+
+        SectionLabel("Name")
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(CardRest)
                 .border(1.dp, Line, RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Filled.Person, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
             BasicTextField(
                 value = draft.displayName,
-                onValueChange = { value -> vm.editDraft { it.copy(displayName = value) } },
+                onValueChange = { value -> vm.editDraft { it.copy(displayName = value.take(40)) } },
+                singleLine = true,
                 textStyle = TextStyle(color = Ink, fontSize = 16.sp),
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 14.dp),
+                cursorBrush = SolidColor(Mint),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 16.dp),
                 decorationBox = { inner ->
-                    if (draft.displayName.isEmpty()) Text("Your name", color = InkMuted)
+                    if (draft.displayName.isEmpty()) Text("What should we call you?", color = InkMuted)
                     inner()
                 },
             )
-            if (draft.displayName.isNotBlank()) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Mint, modifier = Modifier.size(22.dp))
-            }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Where are you based?", color = InkMuted, fontSize = 13.sp)
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardRest)
-                .border(1.dp, Line, RoundedCornerShape(16.dp))
-                .clickable {
-                    placeQuery = ""
-                    pickPlace = true
-                }
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = Mint, modifier = Modifier.size(20.dp))
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(
-                    draft.locationLabel.ifBlank { "Search city or area" },
-                    color = if (draft.locationLabel.isBlank()) InkMuted else Ink,
-                    fontSize = 16.sp,
+
+        Spacer(Modifier.height(20.dp))
+        SectionLabel(
+            "Location",
+            info = "Your location tailors the food catalog to regional dishes and portion sizes. It is never shared.",
+        )
+        LocationCard(
+            title = draft.locationLabel,
+            detail = listOfNotNull(
+                PlaceResolver.regionName(draft.regionKey),
+                draft.countryCode.takeIf { it.isNotBlank() }?.let(PlaceResolver::countryName),
+            ).distinct().joinToString(" · "),
+            selected = hasPlace,
+            current = usingCurrent && hasPlace,
+            onClick = {
+                placeQuery = ""
+                pickPlace = true
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        CurrentLocationButton(
+            selected = usingCurrent && hasPlace,
+            detecting = detecting,
+            onClick = {
+                if (hasLocationPermission(context)) detectLocation()
+                else permissionLauncher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                 )
-                if (draft.regionKey != null) {
-                    Text(draft.regionKey!!, color = InkMuted, fontSize = 11.sp)
-                }
-            }
-            if (draft.locationLabel.isNotBlank()) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Mint, modifier = Modifier.size(22.dp))
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardRest.copy(alpha = 0.7f))
-                .border(1.dp, Line, RoundedCornerShape(16.dp))
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Verified, contentDescription = null, tint = Mint, modifier = Modifier.size(22.dp))
-            Text(
-                "Culturally calibrated food catalog with authentic regional baselines",
-                color = InkMuted,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(start = 10.dp),
-                lineHeight = 18.sp,
-            )
+            },
+        )
+        locationHint?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = Amber, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
+
     if (pickPlace) {
-        val hits = if (placeQuery.isNotBlank()) {
-            PlaceResolver.search(placeQuery)
-        } else {
-            browseRegion?.let { PlaceResolver.citiesFor(it) }.orEmpty()
-        }
-        val regions = PlaceResolver.regionsFor(browseCountry)
-        AlertDialog(
-            onDismissRequest = { pickPlace = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val typed = placeQuery.trim()
-                    if (typed.isNotBlank()) applyPlace(PlaceResolver.resolve(typed))
-                    else pickPlace = false
-                }) { Text("Use search") }
+        PlacePickerDialog(
+            query = placeQuery,
+            onQuery = { placeQuery = it },
+            country = browseCountry,
+            region = browseRegion,
+            selectedLabel = draft.locationLabel,
+            onCountry = { code ->
+                browseCountry = code
+                browseRegion = PlaceResolver.regionsFor(code).firstOrNull()?.key
+                placeQuery = ""
             },
-            dismissButton = {
-                TextButton(onClick = { pickPlace = false }) { Text("Cancel") }
+            onRegion = {
+                browseRegion = it
+                placeQuery = ""
             },
-            title = { Text("Where are you based?") },
-            text = {
-                Column {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Mint.copy(alpha = 0.12f))
-                            .clickable {
-                                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                                if (fine || coarse) useCurrentLocation()
-                                else permissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                                    ),
-                                )
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
-                        Text("  Use current location", color = Mint, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    }
-                    if (locationHint != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(locationHint!!, color = InkMuted, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    BasicTextField(
-                        value = placeQuery,
-                        onValueChange = { placeQuery = it },
-                        textStyle = TextStyle(color = Ink, fontSize = 16.sp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(CardRest)
-                            .border(1.dp, Line, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        decorationBox = { inner ->
-                            if (placeQuery.isEmpty()) Text("Search city…", color = InkMuted)
-                            inner()
-                        },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Country", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PlaceResolver.countries().forEach { country ->
-                            val selected = country.code == browseCountry
-                            Text(
-                                country.name,
-                                color = if (selected) OnMint else Ink,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (selected) Mint else CardRest)
-                                    .border(1.dp, if (selected) Mint else Line, CircleShape)
-                                    .clickable {
-                                        browseCountry = country.code
-                                        browseRegion = PlaceResolver.regionsFor(country.code).firstOrNull()?.key
-                                        placeQuery = ""
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text("Region", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        regions.forEach { region ->
-                            val selected = region.key == browseRegion
-                            Text(
-                                region.name,
-                                color = if (selected) OnMint else Ink,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (selected) Mint else CardRest)
-                                    .border(1.dp, if (selected) Mint else Line, CircleShape)
-                                    .clickable {
-                                        browseRegion = region.key
-                                        placeQuery = ""
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text("City", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Column(Modifier.height(180.dp).verticalScroll(rememberScrollState())) {
-                        hits.forEach { region ->
-                            Text(
-                                region.label,
-                                color = if (region.label == draft.locationLabel) Mint else Ink,
-                                modifier = Modifier.fillMaxWidth().clickable { applyPlace(region) }.padding(vertical = 12.dp),
-                            )
-                        }
-                        if (hits.isEmpty()) {
-                            Text(
-                                if (placeQuery.isNotBlank()) "No match. Tap Use search to resolve."
-                                else "Select a region to load cities.",
-                                color = InkMuted,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
-                        }
-                    }
-                }
-            },
+            onPick = { applyPlace(it, current = false) },
+            onUseTyped = { applyPlace(PlaceResolver.resolve(it), current = false) },
+            onDismiss = { pickPlace = false },
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LocationCard(title: String, detail: String, selected: Boolean, current: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) SelectedTint else CardRest)
+            .border(1.dp, if (selected) Mint.copy(alpha = 0.7f) else Line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = if (selected) Mint else InkMuted, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(
+                if (selected) title else "Select your city or area",
+                color = if (selected) Ink else InkMuted,
+                fontSize = 16.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (selected && detail.isNotBlank()) {
+                Text(detail, color = InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        when {
+            current -> Text(
+                "Current",
+                color = OnMint,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).background(Mint).padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+            selected -> Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Mint, modifier = Modifier.size(22.dp))
+            else -> Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun CurrentLocationButton(selected: Boolean, detecting: Boolean, onClick: () -> Unit) {
+    val tone = if (selected) Mint else Ink
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) SelectedTint else Color.Transparent)
+            .border(1.dp, if (selected) Mint.copy(alpha = 0.7f) else Line, RoundedCornerShape(14.dp))
+            .clickable(enabled = !detecting, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            detecting -> {
+                CircularProgressIndicator(Modifier.size(18.dp), color = Mint, strokeWidth = 2.dp)
+                Text("  Detecting location…", color = InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            selected -> {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = tone, modifier = Modifier.size(18.dp))
+                Text("  Using current location", color = tone, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            else -> {
+                Icon(Icons.Filled.MyLocation, contentDescription = null, tint = tone, modifier = Modifier.size(18.dp))
+                Text("  Use current location", color = tone, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlacePickerDialog(
+    query: String,
+    onQuery: (String) -> Unit,
+    country: String,
+    region: String?,
+    selectedLabel: String,
+    onCountry: (String) -> Unit,
+    onRegion: (String) -> Unit,
+    onPick: (RegionOption) -> Unit,
+    onUseTyped: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val typed = query.trim()
+    val hits = if (typed.isNotBlank()) PlaceResolver.search(typed) else region?.let { PlaceResolver.citiesFor(it) }.orEmpty()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            if (typed.isNotBlank()) TextButton(onClick = { onUseTyped(typed) }) { Text("Use “${typed.take(18)}”") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text("Choose location") },
+        text = {
+            Column {
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    singleLine = true,
+                    textStyle = TextStyle(color = Ink, fontSize = 16.sp),
+                    cursorBrush = SolidColor(Mint),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CardRest)
+                        .border(1.dp, Line, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("Search city…", color = InkMuted)
+                        inner()
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Country", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlaceResolver.countries().forEach { node ->
+                        ChoiceChip(node.name, node.code == country) { onCountry(node.code) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Region", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlaceResolver.regionsFor(country).forEach { node ->
+                        ChoiceChip(node.name, node.key == region) { onRegion(node.key) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("City", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Column(Modifier.height(180.dp).verticalScroll(rememberScrollState())) {
+                    hits.forEach { option ->
+                        Text(
+                            option.label,
+                            color = if (option.label == selectedLabel) Mint else Ink,
+                            modifier = Modifier.fillMaxWidth().clickable { onPick(option) }.padding(vertical = 12.dp),
+                        )
+                    }
+                    if (hits.isEmpty()) {
+                        Text(
+                            if (typed.isNotBlank()) "No match. Tap “Use” to continue with what you typed."
+                            else "Select a region to see cities.",
+                            color = InkMuted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) OnMint else Ink,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) Mint else CardRest)
+            .border(1.dp, if (selected) Mint else Line, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
+// ───────────────────────────── Step 2 · Biometrics ─────────────────────────────
+
 @Composable
 fun BiometricsScreen(onNext: () -> Unit, onBack: () -> Unit) {
     val vm = rememberFitViewModel()
     val draft = vm.state.collectAsStateWithLifecycle().value.draft
     var showDate by remember { mutableStateOf(false) }
     val age = ProfileRules.ageYears(draft.dateOfBirth)
+    val formulaSex = ProfileRules.formulaSex(draft.gender, draft.sexAtBirth)
+    val canContinue = age != null && age >= MIN_AGE_YEARS && formulaSex != null
+
     OnboardScaffold(
         footer = {
-            PrimaryButton("Continue to Activity & Goals", onClick = {
+            PrimaryButton("Continue", onClick = {
                 vm.markStep("activity_goals")
                 onNext()
-            })
+            }, enabled = canContinue)
         },
     ) {
-        StepHeading(
-            "STEP 2 OF 5 • CORE BIOMETRICS",
-            "Your Biometrics",
-            "Calibrate your biological baseline and metabolic floor.",
-            0.4f,
-            onBack = onBack,
-        )
-        Spacer(Modifier.height(18.dp))
-        Column(
+        OnboardHeader(2, "Your Biometrics", "Used to calibrate your calorie baseline.", onBack)
+        Spacer(Modifier.height(24.dp))
+
+        SectionLabel("Date of birth")
+        Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(CardRest)
-                .border(1.dp, Line, RoundedCornerShape(18.dp))
-                .padding(16.dp),
+                .border(1.dp, Line, RoundedCornerShape(16.dp))
+                .clickable { showDate = true }
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Basic Details", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Spacer(Modifier.height(12.dp))
-            Text("Date of Birth", color = InkMuted, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Canvas)
-                        .border(1.dp, Line, RoundedCornerShape(14.dp))
-                        .clickable { showDate = true }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(prettyDobShort(draft.dateOfBirth), color = Ink, modifier = Modifier.weight(1f), fontSize = 14.sp)
-                    Icon(Icons.Filled.DateRange, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
-                }
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Canvas)
-                        .border(1.dp, Mint.copy(alpha = 0.35f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp))
-                    Text(
-                        if (age != null) "  $age yrs (Verified)" else "  —",
-                        color = Mint,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Text("Biological Sex", color = InkMuted, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(Canvas)
-                    .padding(4.dp),
-            ) {
-                SexPill("Male", Icons.Filled.Male, draft.sexAtBirth == "male", Modifier.weight(1f)) {
-                    vm.editDraft { it.copy(sexAtBirth = "male") }
-                }
-                SexPill("Female", Icons.Filled.Female, draft.sexAtBirth == "female", Modifier.weight(1f)) {
-                    vm.editDraft { it.copy(sexAtBirth = "female") }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Stature / Standing Height", color = InkMuted, fontSize = 12.sp)
-                Text(
-                    "Equivalent: ${ProfileRules.cmToFeet(draft.heightCm)}",
-                    color = Cyan,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
+            Text(
+                if (age != null) prettyDob(draft.dateOfBirth) else "Select date of birth",
+                color = if (age != null) Ink else InkMuted,
+                fontSize = 16.sp,
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+            if (age != null) Text("$age yrs", color = InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (age != null && age < 18) {
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (draft.heightUnit == "cm") "${draft.heightCm}" else ProfileRules.cmToFeet(draft.heightCm),
-                    color = Ink,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (draft.heightUnit == "cm") {
-                    Text(" cm", color = InkMuted, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Canvas)
-                        .border(1.dp, Line, CircleShape)
-                        .clickable {
-                            vm.editDraft {
-                                it.copy(heightUnit = if (it.heightUnit == "cm") "ft" else "cm")
-                            }
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("CM • FT", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = Cyan, modifier = Modifier.size(16.dp))
-                }
+            NoteRow(Icons.Filled.Warning, Amber, "Calorie targets stay paused under 18.")
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SectionLabel(
+            "Gender",
+            info = "Calorie equations use a male or female baseline. Choose Other if you prefer, then pick the formula that fits you best.",
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GenderOption("Male", Icons.Filled.Male, draft.gender == "male", Modifier.weight(1f)) {
+                vm.editDraft { it.copy(gender = "male", sexAtBirth = "male") }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StepperIcon(false, Modifier.weight(1f)) {
-                    vm.editDraft {
-                        it.copy(heightCm = ProfileRules.bumpHeightCm(it.heightCm, it.heightUnit, -1))
-                    }
-                }
-                StepperIcon(true, Modifier.weight(1f)) {
-                    vm.editDraft {
-                        it.copy(heightCm = ProfileRules.bumpHeightCm(it.heightCm, it.heightUnit, 1))
-                    }
+            GenderOption("Female", Icons.Filled.Female, draft.gender == "female", Modifier.weight(1f)) {
+                vm.editDraft { it.copy(gender = "female", sexAtBirth = "female") }
+            }
+            GenderOption("Other", Icons.Filled.Transgender, draft.gender == "other", Modifier.weight(1f)) {
+                vm.editDraft {
+                    if (it.gender == "other") it else it.copy(gender = "other", sexAtBirth = "")
                 }
             }
         }
+        AnimatedVisibility(draft.gender == "other") {
+            Column {
+                Spacer(Modifier.height(16.dp))
+                SectionLabel(
+                    "Calorie formula",
+                    info = "Targets are calculated with a male or female baseline equation. Pick the closer match.",
+                )
+                SegmentedToggle(
+                    options = listOf("Female-based", "Male-based"),
+                    selectedIndex = when (draft.sexAtBirth) {
+                        "female" -> 0
+                        "male" -> 1
+                        else -> -1
+                    },
+                    onSelect = { index -> vm.editDraft { it.copy(sexAtBirth = if (index == 0) "female" else "male") } },
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 44.dp,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        HeightCard(
+            heightCm = draft.heightCm,
+            unit = draft.heightUnit,
+            onUnit = { unit -> vm.editDraft { it.copy(heightUnit = unit) } },
+            onHeight = { cm -> vm.editDraft { it.copy(heightCm = cm.coerceIn(120, 230)) } },
+        )
     }
+
     if (showDate) {
-        val picker = rememberDatePickerState()
+        val utc = TimeZone.getTimeZone("UTC")
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = utc }
+        val latest = Calendar.getInstance(utc).apply { add(Calendar.YEAR, -MIN_AGE_YEARS) }
+        val earliestYear = 1920
+        val startMonth = Calendar.getInstance(utc).apply { add(Calendar.YEAR, -25) }.timeInMillis
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = runCatching { fmt.parse(draft.dateOfBirth)?.time }.getOrNull(),
+            initialDisplayedMonthMillis = if (draft.dateOfBirth.isBlank()) startMonth else null,
+            yearRange = earliestYear..latest.get(Calendar.YEAR),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= latest.timeInMillis
+                override fun isSelectableYear(year: Int) = year in earliestYear..latest.get(Calendar.YEAR)
+            },
+        )
         DatePickerDialog(
             onDismissRequest = { showDate = false },
             confirmButton = {
-                TextButton(onClick = {
-                    picker.selectedDateMillis?.let { millis ->
-                        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                        vm.editDraft { it.copy(dateOfBirth = fmt.format(Date(millis))) }
-                    }
-                    showDate = false
-                }) { Text("Set") }
+                TextButton(
+                    enabled = picker.selectedDateMillis != null,
+                    onClick = {
+                        picker.selectedDateMillis?.let { millis -> vm.editDraft { it.copy(dateOfBirth = fmt.format(millis)) } }
+                        showDate = false
+                    },
+                ) { Text("Set") }
             },
             dismissButton = { TextButton(onClick = { showDate = false }) { Text("Cancel") } },
         ) { DatePicker(state = picker) }
@@ -540,99 +580,361 @@ fun BiometricsScreen(onNext: () -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
+private fun GenderOption(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .height(76.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) SelectedTint else CardRest)
+            .border(1.dp, if (selected) Mint.copy(alpha = 0.8f) else Line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (selected) Mint else InkMuted, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, color = if (selected) Mint else Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun NoteRow(icon: ImageVector, tint: Color, text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp).padding(top = 1.dp))
+        Text(text, color = tint, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun HeightCard(heightCm: Int, unit: String, onUnit: (String) -> Unit, onHeight: (Int) -> Unit) {
+    val feet = unit == "ft"
+    fun snap(cm: Int) = if (feet) ProfileRules.inchesToCm(ProfileRules.cmToTotalInches(cm)) else cm
+    FieldCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Height", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            SegmentedToggle(
+                options = listOf("cm", "ft"),
+                selectedIndex = if (feet) 1 else 0,
+                onSelect = { onUnit(if (it == 0) "cm" else "ft") },
+                modifier = Modifier.width(112.dp),
+                height = 36.dp,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                if (feet) ProfileRules.cmToFeet(heightCm) else "$heightCm",
+                color = Ink,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 44.sp,
+            )
+            Text(
+                if (feet) "  ft · in" else "  cm",
+                color = InkMuted,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(bottom = 7.dp),
+            )
+        }
+        Text(
+            if (feet) "≈ $heightCm cm" else "≈ ${ProfileRules.cmToFeet(heightCm)}",
+            color = Cyan,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundStepButton(plus = false, onClick = { onHeight(ProfileRules.bumpHeightCm(heightCm, unit, -1)) })
+            Slider(
+                value = heightCm.toFloat(),
+                onValueChange = { onHeight(snap(it.roundToInt())) },
+                valueRange = 120f..230f,
+                colors = mintSlider(),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            RoundStepButton(plus = true, onClick = { onHeight(ProfileRules.bumpHeightCm(heightCm, unit, 1)) })
+        }
+    }
+}
+
+// ───────────────────────────── Step 3 · Activity & goal ─────────────────────────────
+
+@Composable
 fun ActivityScreen(onNext: () -> Unit, onBack: () -> Unit) {
     val vm = rememberFitViewModel()
     val draft = vm.state.collectAsStateWithLifecycle().value.draft
-    val strategy = ProfileRules.strategyCopy(draft)
-    val deltaKg = ((draft.targetWeightKg - draft.weightKg) * 10).roundToInt() / 10.0
-    val goalCaption = when {
-        abs(deltaKg) < 0.05 -> "stabilization target"
-        deltaKg < 0 -> "${String.format(Locale.US, "%.1f", abs(deltaKg))} kg target"
-        else -> "+${String.format(Locale.US, "%.1f", deltaKg)} kg target"
-    }
     OnboardScaffold(
         footer = {
-            PrimaryButton("Continue to Target Pace & Burn", onClick = {
-                vm.markStep("target_pace")
+            PrimaryButton("Continue", onClick = {
+                vm.markStep("weight_goal")
                 onNext()
             })
         },
     ) {
-        StepHeading(
-            "STEP 3 OF 5 • ACTIVITY & INTENT",
-            "Activity & Goals",
-            "Choose your daily movement level and target pace.",
-            0.6f,
-            onBack = onBack,
-        )
-        Spacer(Modifier.height(22.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("DAILY ACTIVITY LEVEL", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-            Text("Select one", color = InkMuted, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        ActivityRow("Sedentary", "Desk work, light daily steps", Icons.Filled.Weekend, draft.activityLevel == "sedentary") {
-            vm.editDraft { it.copy(activityLevel = "sedentary") }
-        }
-        Spacer(Modifier.height(8.dp))
-        ActivityRow("Moderate", "Gym or active 3-4 days/week", Icons.Filled.FitnessCenter, draft.activityLevel == "moderate") {
-            vm.editDraft { it.copy(activityLevel = "moderate") }
-        }
-        Spacer(Modifier.height(8.dp))
-        ActivityRow("Active", "Very active or intense workouts", Icons.Filled.DirectionsRun, draft.activityLevel == "active") {
-            vm.editDraft { it.copy(activityLevel = "active") }
-        }
+        OnboardHeader(3, "Activity & Goal", "How active you are and what you want to achieve.", onBack)
         Spacer(Modifier.height(20.dp))
-        Text("YOUR PRIMARY GOAL", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GoalTile("Steady Weight Loss", "Gradual, healthy fat loss", Icons.Filled.TrendingDown, draft.goal == "lose", Modifier.weight(1f)) { vm.setGoal("lose") }
-            GoalTile("Maintain Weight", "Keep current weight", Icons.Filled.Balance, draft.goal == "maintain", Modifier.weight(1f)) { vm.setGoal("maintain") }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GoalTile("Build Muscle", "Lean muscle & strength", Icons.Filled.FitnessCenter, draft.goal == "build_muscle", Modifier.weight(1f)) { vm.setGoal("build_muscle") }
-            GoalTile("Eat Healthier", "Better nutrition & energy", Icons.Filled.Favorite, draft.goal == "eat_healthier", Modifier.weight(1f)) { vm.setGoal("eat_healthier") }
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("CURRENT & GOAL WEIGHT", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            WeightCard(
-                label = "CURRENT WEIGHT",
-                value = String.format(Locale.US, "%.1f", draft.weightKg),
-                caption = "${ProfileRules.kgToLb(draft.weightKg)} lbs",
-                modifier = Modifier.weight(1f),
-                onMinus = { vm.editDraft { it.copy(weightKg = (it.weightKg - 0.5).coerceIn(30.0, 300.0)) } },
-                onPlus = { vm.editDraft { it.copy(weightKg = (it.weightKg + 0.5).coerceIn(30.0, 300.0)) } },
-            )
-            GoalWeightCard(
-                value = String.format(Locale.US, "%.1f", draft.targetWeightKg),
-                caption = goalCaption,
-                modifier = Modifier.weight(1f),
-                onMinus = { vm.editDraft { it.copy(targetWeightKg = (it.targetWeightKg - 0.5).coerceIn(30.0, 300.0)) } },
-                onPlus = { vm.editDraft { it.copy(targetWeightKg = (it.targetWeightKg + 0.5).coerceIn(30.0, 300.0)) } },
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(CardRest)
-                .border(1.dp, Line, RoundedCornerShape(18.dp))
-                .padding(16.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Icon(Icons.Filled.HealthAndSafety, contentDescription = null, tint = Mint, modifier = Modifier.size(22.dp))
-            Column(Modifier.padding(start = 10.dp)) {
-                Text(strategy.first, color = Ink, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
-                Text(strategy.second, color = InkMuted, fontSize = 13.sp, lineHeight = 18.sp)
+
+        SectionLabel(
+            "Daily activity",
+            info = "Your usual week outside planned workouts. It sets your baseline calorie burn.",
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActivityRow("Sedentary", "Desk work, light steps", Icons.Filled.Weekend, draft.activityLevel == "sedentary") {
+                vm.editDraft { it.copy(activityLevel = "sedentary") }
             }
+            ActivityRow("Moderate", "Active 3–4 days a week", Icons.Filled.FitnessCenter, draft.activityLevel == "moderate") {
+                vm.editDraft { it.copy(activityLevel = "moderate") }
+            }
+            ActivityRow("Active", "Intense training most days", Icons.Filled.DirectionsRun, draft.activityLevel == "active") {
+                vm.editDraft { it.copy(activityLevel = "active") }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        SectionLabel(
+            "Primary goal",
+            info = ProfileRules.strategyCopy(draft).let { "${it.first}. ${it.second}" } +
+                " Weight loss uses a safe daily deficit, muscle gain a small surplus.",
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GoalTile("Weight loss", "Gradual fat loss", Icons.Filled.TrendingDown, draft.goal == "lose", Modifier.weight(1f)) { vm.setGoal("lose") }
+            GoalTile("Maintain", "Keep your weight", Icons.Filled.Balance, draft.goal == "maintain", Modifier.weight(1f)) { vm.setGoal("maintain") }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GoalTile("Build muscle", "Lean mass, strength", Icons.Filled.FitnessCenter, draft.goal == "build_muscle", Modifier.weight(1f)) { vm.setGoal("build_muscle") }
+            GoalTile("Eat healthier", "Better nutrition", Icons.Filled.Favorite, draft.goal == "eat_healthier", Modifier.weight(1f)) { vm.setGoal("eat_healthier") }
         }
     }
 }
+
+@Composable
+private fun ActivityRow(title: String, body: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) SelectedTint else CardRest)
+            .border(1.dp, if (selected) Mint.copy(alpha = 0.8f) else Line, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(if (selected) Mint.copy(alpha = 0.16f) else Canvas),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (selected) Mint else InkMuted, modifier = Modifier.size(17.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, color = if (selected) Mint else Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(body, color = InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        RadioDot(selected)
+    }
+}
+
+@Composable
+private fun RadioDot(selected: Boolean) {
+    if (selected) {
+        Box(Modifier.size(20.dp).clip(CircleShape).background(Mint), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = OnMint, modifier = Modifier.size(13.dp))
+        }
+    } else {
+        Box(Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, Line, CircleShape))
+    }
+}
+
+@Composable
+private fun GoalTile(title: String, body: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .height(88.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) SelectedTint else CardRest)
+            .border(1.dp, if (selected) Mint.copy(alpha = 0.8f) else Line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = if (selected) Mint else InkMuted, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.weight(1f))
+            RadioDot(selected)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(title, color = if (selected) Mint else Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+        Text(body, color = InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ───────────────────────────── Step 4 · Weight ─────────────────────────────
+
+@Composable
+fun WeightScreen(onNext: () -> Unit, onBack: () -> Unit) {
+    val vm = rememberFitViewModel()
+    val draft = vm.state.collectAsStateWithLifecycle().value.draft
+    val tracksTarget = draft.goal == "lose" || draft.goal == "build_muscle"
+    var confirm by remember { mutableStateOf(false) }
+
+    // Start the goal on the correct side of the current weight when the user switched goals.
+    androidx.compose.runtime.LaunchedEffect(draft.goal) {
+        if (draft.goal == "lose" && draft.targetWeightKg >= draft.weightKg) {
+            vm.editDraft { it.copy(targetWeightKg = roundHalf((it.weightKg - 5.0).coerceAtLeast(WeightRules.MIN_KG))) }
+        } else if (draft.goal == "build_muscle" && draft.targetWeightKg <= draft.weightKg) {
+            vm.editDraft { it.copy(targetWeightKg = roundHalf((it.weightKg + 3.0).coerceAtMost(WeightRules.MAX_KG))) }
+        }
+    }
+
+    val check = WeightRules.check(if (tracksTarget) draft else draft.copy(targetWeightKg = draft.weightKg))
+    val healthy = WeightRules.healthyRangeKg(draft.heightCm)
+
+    fun proceed() {
+        if (!tracksTarget) vm.editDraft { it.copy(targetWeightKg = it.weightKg) }
+        vm.markStep("target_pace")
+        onNext()
+    }
+
+    OnboardScaffold(
+        footer = {
+            PrimaryButton(
+                if (tracksTarget) "Review goal" else "Continue",
+                onClick = { if (tracksTarget) confirm = true else proceed() },
+                enabled = check.ok,
+            )
+        },
+    ) {
+        OnboardHeader(
+            4,
+            "Your Weight",
+            if (tracksTarget) "Where you are now and where you want to be." else "Your current weight.",
+            onBack,
+        )
+        Spacer(Modifier.height(24.dp))
+
+        WeightEditor(
+            label = "Current weight",
+            value = draft.weightKg,
+            caption = "${ProfileRules.kgToLb(draft.weightKg)} lb",
+            accent = Ink,
+            icon = null,
+            onChange = { kg -> vm.editDraft { it.copy(weightKg = kg) } },
+        )
+        if (tracksTarget) {
+            Spacer(Modifier.height(16.dp))
+            WeightEditor(
+                label = "Goal weight",
+                value = draft.targetWeightKg,
+                caption = deltaCaption(check.deltaKg),
+                accent = Mint,
+                icon = Icons.Filled.Flag,
+                highlight = true,
+                onChange = { kg -> vm.editDraft { it.copy(targetWeightKg = kg) } },
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Healthy range for your height: ${healthy.start.roundToInt()}–${healthy.endInclusive.roundToInt()} kg",
+                color = InkMuted,
+                fontSize = 12.sp,
+            )
+            check.error?.let {
+                Spacer(Modifier.height(10.dp))
+                NoteRow(Icons.Filled.Warning, Danger, it)
+            }
+            check.warning?.let {
+                Spacer(Modifier.height(10.dp))
+                NoteRow(Icons.Filled.Warning, Amber, it)
+            }
+        }
+    }
+
+    if (confirm) {
+        val bmi = check.goalBmi
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Is this goal right?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SummaryRow("Current", "${fmt1(draft.weightKg)} kg")
+                    SummaryRow("Goal", "${fmt1(draft.targetWeightKg)} kg", Mint)
+                    SummaryRow("Change", "${if (check.deltaKg < 0) "−" else "+"}${fmt1(abs(check.deltaKg))} kg")
+                    check.weeks?.let { SummaryRow("Estimated time", "~$it weeks") }
+                    if (bmi != null) SummaryRow("Goal BMI", "${fmt1(bmi)} · ${WeightRules.bmiCategory(bmi)}")
+                    check.warning?.let {
+                        Spacer(Modifier.height(2.dp))
+                        NoteRow(Icons.Filled.Warning, Amber, it)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    proceed()
+                }) { Text("Yes, continue") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Edit goal") } },
+        )
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String, tone: Color = Ink) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = InkMuted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(value, color = tone, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun WeightEditor(
+    label: String,
+    value: Double,
+    caption: String,
+    accent: Color,
+    icon: ImageVector?,
+    onChange: (Double) -> Unit,
+    highlight: Boolean = false,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (highlight) SelectedTint else CardRest)
+            .border(1.dp, if (highlight) Mint.copy(alpha = 0.5f) else Line, RoundedCornerShape(20.dp))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (icon != null) Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundStepButton(plus = false, onClick = { onChange(roundHalf((value - 0.5).coerceIn(WeightRules.MIN_KG, WeightRules.MAX_KG))) })
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(fmt1(value), color = accent, fontSize = 40.sp, fontWeight = FontWeight.Bold, lineHeight = 44.sp)
+                    Text(" kg", color = InkMuted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 7.dp))
+                }
+                Text(caption, color = if (highlight) Mint else InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            RoundStepButton(plus = true, onClick = { onChange(roundHalf((value + 0.5).coerceIn(WeightRules.MIN_KG, WeightRules.MAX_KG))) })
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(roundHalf(it.toDouble())) },
+            valueRange = 30f..200f,
+            colors = mintSlider(),
+        )
+    }
+}
+
+private fun deltaCaption(delta: Double): String = when {
+    abs(delta) < 0.05 -> "Same as current"
+    delta < 0 -> "${fmt1(abs(delta))} kg to lose"
+    else -> "${fmt1(delta)} kg to gain"
+}
+
+// ───────────────────────────── Step 5 · Pace ─────────────────────────────
 
 @Composable
 fun PaceScreen(onNext: () -> Unit, onBack: () -> Unit) {
@@ -644,113 +946,78 @@ fun PaceScreen(onNext: () -> Unit, onBack: () -> Unit) {
     val snaps = PaceLogic.snapsFor(draft.goal)
     val index = snaps.indexOfFirst { it.first == draft.weeklyPaceKg }.let { if (it < 0) 1 else it }
     val burn = PaceLogic.burnOrSurplus(draft.goal, draft.weeklyPaceKg)
-    val weeks = if (draft.weeklyPaceKg > 0) abs(draft.targetWeightKg - draft.weightKg) / draft.weeklyPaceKg else 0.0
-    val shownPace = if (useLbs) draft.weeklyPaceKg * 2.20462 else draft.weeklyPaceKg
-    val unit = if (useLbs) "lbs" else "kg"
-    val pacePrefix = when {
-        pinned -> ""
-        surplus -> "+"
-        else -> ""
-    }
+    val weeks = if (draft.weeklyPaceKg > 0) {
+        Math.ceil(abs(draft.targetWeightKg - draft.weightKg) / draft.weeklyPaceKg).toInt()
+    } else 0
+    val factor = if (useLbs) 2.20462 else 1.0
+    val unit = if (useLbs) "lb" else "kg"
+
     OnboardScaffold(
         footer = {
-            PrimaryButton("Continue to Dietary Safeguards", onClick = {
+            PrimaryButton("Continue", onClick = {
                 vm.markStep("diet_safeguards")
                 onNext()
             })
         },
     ) {
-        StepHeading(
-            if (surplus) "STEP 4 OF 5 • PACE & SURPLUS" else "STEP 4 OF 5 • PACE & DAILY BURN",
-            PaceLogic.headline(draft.goal),
-            PaceLogic.subhead(draft.goal),
-            0.8f,
-            onBack = onBack,
-            progressLabel = "80% CALIBRATED",
-            titleAlignStart = true,
-        )
-        Spacer(Modifier.height(16.dp))
+        OnboardHeader(5, PaceLogic.headline(draft.goal), PaceLogic.subhead(draft.goal), onBack)
+        Spacer(Modifier.height(20.dp))
 
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(CardRest)
-                .border(1.dp, Line, RoundedCornerShape(20.dp))
-                .padding(16.dp),
-        ) {
+        // Weekly pace: compact card
+        FieldCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Speed, contentDescription = null, tint = Mint, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Speed, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
                 Text(
-                    if (surplus) "  Weekly Surplus Pace" else "  Weekly Deficit Pace",
+                    if (surplus) "  Weekly surplus" else if (pinned) "  Weekly change" else "  Weekly deficit",
                     color = Ink,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                SegmentedToggle(
+                    options = listOf("kg", "lb"),
+                    selectedIndex = if (useLbs) 1 else 0,
+                    onSelect = { useLbs = it == 1 },
+                    modifier = Modifier.width(96.dp),
+                    height = 32.dp,
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.clip(CircleShape).background(Canvas).padding(4.dp)) {
-                UnitChip("KG / week", !useLbs) { useLbs = false }
-                UnitChip("LBS / week", useLbs) { useLbs = true }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    if (pinned) "0.00" else String.format(Locale.US, "%s%.2f", if (surplus) "+" else "", draft.weeklyPaceKg * factor),
+                    color = Mint,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 36.sp,
+                )
+                Text(" $unit / week", color = InkMuted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 5.dp))
+                Spacer(Modifier.weight(1f))
+                Text(
+                    PaceLogic.badge(draft.goal, draft.weeklyPaceKg),
+                    color = Mint,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .padding(bottom = 6.dp)
+                        .clip(CircleShape)
+                        .background(Mint.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
             }
-            Spacer(Modifier.height(14.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Canvas)
-                    .padding(14.dp),
-            ) {
+            if (!pinned && weeks > 0) {
+                Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.DateRange, contentDescription = null, tint = Cyan, modifier = Modifier.size(14.dp))
                     Text(
-                        if (pinned) "0.00" else String.format(Locale.US, "%s%.2f", pacePrefix, shownPace),
-                        color = Mint,
-                        fontSize = 40.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        "  Goal in ~$weeks weeks (${fmt1(draft.targetWeightKg)} kg)",
+                        color = Cyan,
+                        fontSize = 12.sp,
                     )
-                    Text(" $unit / week", color = Ink, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp, start = 4.dp))
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        PaceLogic.badge(draft.goal, draft.weeklyPaceKg),
-                        color = Mint,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .widthIn(max = 140.dp)
-                            .clip(CircleShape)
-                            .background(Mint.copy(alpha = 0.12f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        maxLines = 2,
-                    )
-                }
-                if (!pinned && weeks > 0.2) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Cyan.copy(alpha = 0.08f))
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(Icons.Filled.DateRange, contentDescription = null, tint = Cyan, modifier = Modifier.size(16.dp))
-                        Text(
-                            if (surplus) {
-                                "  Projected reach: +${String.format(Locale.US, "%.1f", abs(draft.targetWeightKg - draft.weightKg))} kg lean mass in ~${weeks.roundToInt()} weeks."
-                            } else {
-                                "  Projected reach: ${String.format(Locale.US, "%.1f", draft.targetWeightKg)} kg in ~${weeks.roundToInt()} weeks without metabolic rebound."
-                            },
-                            color = Cyan,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
             }
             if (!pinned) {
-                Spacer(Modifier.height(8.dp))
                 Slider(
                     value = index.toFloat(),
                     onValueChange = { value ->
@@ -759,125 +1026,138 @@ fun PaceScreen(onNext: () -> Unit, onBack: () -> Unit) {
                     },
                     valueRange = 0f..snaps.lastIndex.toFloat(),
                     steps = (snaps.size - 2).coerceAtLeast(0),
-                    colors = SliderDefaults.colors(
-                        thumbColor = Mint,
-                        activeTrackColor = Mint,
-                        inactiveTrackColor = CardHighest,
-                    ),
+                    colors = mintSlider(),
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    snaps.forEach { (kg, label) ->
-                        val number = if (useLbs) kg * 2.20462 else kg
-                        val selected = kg == draft.weeklyPaceKg
-                        val prefix = if (surplus) "+" else ""
+                    snaps.forEachIndexed { i, (kg, label) ->
+                        val selected = i == index
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                String.format(Locale.US, "%s%.2f", prefix, number),
+                                String.format(Locale.US, "%s%.2f", if (surplus) "+" else "", kg * factor),
                                 color = if (selected) Mint else InkMuted,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                             )
-                            Text(label, color = if (selected) Mint else InkMuted, fontSize = 11.sp)
+                            Text(label, color = if (selected) Mint else InkMuted, fontSize = 10.sp)
                         }
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        if (surplus) {
-            MetricSectionCard(
-                title = "Target Daily Surplus",
-                titleIcon = Icons.Filled.Bolt,
-                titleIconTint = Cyan,
-                badge = "CALIBRATED SURPLUS",
+        Spacer(Modifier.height(16.dp))
+        SectionLabel(
+            "Daily targets",
+            info = "Hitting your step target keeps your resting metabolism (BMR) steady, so you lose fat rather than muscle and avoid adaptive slowdown.",
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TargetTile(
+                icon = Icons.Filled.DirectionsWalk,
+                tint = Mint,
+                label = "Steps",
+                value = PaceLogic.stepsBand(draft.goal, draft.weeklyPaceKg),
+                unit = "steps / day",
+                caption = PaceLogic.movementCaption(draft.goal, draft.weeklyPaceKg),
+                modifier = Modifier.weight(1f),
+            )
+            TargetTile(
+                icon = if (surplus) Icons.Filled.Bolt else Icons.Filled.LocalFireDepartment,
+                tint = if (surplus) Cyan else Amber,
+                label = if (surplus) "Surplus" else if (pinned) "Energy" else "Burn",
+                value = burn.first,
+                unit = if (pinned) "" else "kcal / day",
+                caption = burn.second,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (!surplus && !pinned) {
+            val exerciseKcal = (PaceLogic.burnMidKcal(draft.weeklyPaceKg) * 0.65).roundToInt()
+            Spacer(Modifier.height(16.dp))
+            SectionLabel(
+                "Other ways to burn",
+                info = "Minutes per day needed to burn about $exerciseKcal kcal at ${fmt1(draft.weightKg)} kg. Pick any activity you enjoy, or mix several; the total matters, not the type.",
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                maxItemsInEachRow = 2,
             ) {
-                MetricInnerCard(
-                    leadingIcon = Icons.Filled.Bolt,
-                    leadingTint = Mint,
-                    chip = "Net Surplus",
-                    metric = "CALORIC SURPLUS TARGET",
-                    value = burn.first,
-                    unit = "kcal / day",
-                    caption = burn.second,
-                )
-                Spacer(Modifier.height(10.dp))
-                MetricInnerCard(
-                    leadingIcon = Icons.Filled.DirectionsWalk,
-                    leadingTint = Cyan,
-                    chip = "Active Base",
-                    metric = "TARGET DAILY MOVEMENT",
-                    value = PaceLogic.stepsBand(draft.goal, draft.weeklyPaceKg),
-                    unit = "steps / day",
-                    caption = PaceLogic.movementCaption(draft.goal, draft.weeklyPaceKg),
-                )
-            }
-        } else {
-            MetricSectionCard(
-                title = "Target Daily Movement",
-                titleIcon = Icons.Filled.DirectionsWalk,
-                titleIconTint = Cyan,
-                badge = "CALIBRATED EXPENDITURE",
-            ) {
-                MetricInnerCard(
-                    leadingIcon = Icons.Filled.DirectionsWalk,
-                    leadingTint = Mint,
-                    chip = "Active Base",
-                    metric = "DAILY TARGET STEPS",
-                    value = PaceLogic.stepsBand(draft.goal, draft.weeklyPaceKg),
-                    unit = "steps / day",
-                    caption = PaceLogic.movementCaption(draft.goal, draft.weeklyPaceKg),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            MetricSectionCard(
-                title = "Target Burn",
-                titleIcon = Icons.Filled.LocalFireDepartment,
-                titleIconTint = AmberAccent,
-                badge = null,
-            ) {
-                MetricInnerCard(
-                    leadingIcon = Icons.Filled.LocalFireDepartment,
-                    leadingTint = AmberAccent,
-                    chip = "Active Base",
-                    metric = "ACTIVE CALORIE BURN",
-                    value = burn.first,
-                    unit = "kcal / day",
-                    caption = burn.second,
-                )
-                Spacer(Modifier.height(8.dp))
-                val burnSplit = PaceLogic.burnSplitCaption(draft.goal, draft.weeklyPaceKg)
-                if (burnSplit.isNotBlank()) {
-                    Text(burnSplit, color = InkMuted, fontSize = 12.sp)
-                    Spacer(Modifier.height(10.dp))
-                } else {
-                    Spacer(Modifier.height(10.dp))
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Canvas)
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(Icons.Filled.Shield, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
-                    Column(Modifier.padding(start = 8.dp)) {
-                        Text("Preserves Resting Metabolism (BMR)", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text(
-                            "Hitting this personalized step target maintains mitochondrial activity and prevents adaptive metabolic slowing during calorie deficits.",
-                            color = InkMuted,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                        )
-                    }
+                PaceLogic.workouts.forEach { workout ->
+                    WorkoutTile(
+                        icon = workoutIcon(workout.key),
+                        name = workout.label,
+                        minutes = PaceLogic.minutesFor(workout, draft.weightKg, exerciseKcal),
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private fun workoutIcon(key: String): ImageVector = when (key) {
+    "walk" -> Icons.Filled.DirectionsWalk
+    "bike" -> Icons.Filled.DirectionsBike
+    "swim" -> Icons.Filled.Pool
+    "strength" -> Icons.Filled.FitnessCenter
+    "hiit" -> Icons.Filled.Bolt
+    "rope" -> Icons.Filled.Repeat
+    "sport" -> Icons.Filled.SportsTennis
+    else -> Icons.Filled.DirectionsRun
+}
+
+@Composable
+private fun TargetTile(
+    icon: ImageVector,
+    tint: Color,
+    label: String,
+    value: String,
+    unit: String,
+    caption: String,
+    modifier: Modifier,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(CardRest)
+            .border(1.dp, Line, RoundedCornerShape(18.dp))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Text("  $label", color = InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(value, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (unit.isNotBlank()) Text(unit, color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(caption, color = InkMuted, fontSize = 11.sp, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun WorkoutTile(icon: ImageVector, name: String, minutes: Int, modifier: Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardRest)
+            .border(1.dp, Line, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Mint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Mint, modifier = Modifier.size(17.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(name, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("$minutes min / day", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+// ───────────────────────────── Step 6 · Diet ─────────────────────────────
+
 @Composable
 fun DietScreen(onBack: () -> Unit) {
     val vm = rememberFitViewModel()
@@ -891,8 +1171,8 @@ fun DietScreen(onBack: () -> Unit) {
     )
     OnboardScaffold(
         footer = {
-            if (state.error != null) {
-                Text(state.error ?: "", color = Color(0xFFFFB4AB), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            state.error?.let {
+                Text(it, color = Danger, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
             PrimaryButton(
                 if (state.busy) "Calculating…" else "Calculate Targets",
@@ -906,7 +1186,7 @@ fun DietScreen(onBack: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
+                    .clickable(enabled = !state.busy) {
                         vm.editDraft { it.copy(dietTypes = emptyList(), allergenFlags = emptyList()) }
                         vm.calculateTargets()
                     }
@@ -914,22 +1194,12 @@ fun DietScreen(onBack: () -> Unit) {
             )
         },
     ) {
-        StepHeading(
-            "STEP 5 OF 5 • DIET & SAFEGUARDS",
-            "Diet & Safeguards",
-            "Select your dietary pattern and any allergies to filter safe foods.",
-            1f,
-            onBack = onBack,
+        OnboardHeader(6, "Diet & Safeguards", "Your eating pattern and any allergies.", onBack)
+        Spacer(Modifier.height(20.dp))
+        SectionLabel(
+            "Dietary pattern",
+            info = "Filters your food catalog so suggestions match how you eat.",
         )
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("DIETARY PATTERN", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Verified, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-                Text("  Selected", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
         patterns.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 row.forEach { (key, title, body) ->
@@ -949,11 +1219,18 @@ fun DietScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("COMMON ALLERGENS", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-            Text(if (draft.allergenFlags.isEmpty()) "None selected" else "${draft.allergenFlags.size} selected", color = InkMuted, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
+        SectionLabel(
+            "Allergens",
+            info = "Foods containing these are hidden from your suggestions.",
+            trailing = {
+                Text(
+                    if (draft.allergenFlags.isEmpty()) "None selected" else "${draft.allergenFlags.size} selected",
+                    color = InkMuted,
+                    fontSize = 12.sp,
+                )
+            },
+        )
         val chips = listOf("none" to "None") + listOf("lactose", "gluten", "nuts", "eggs", "seafood", "soy").map {
             it to it.replaceFirstChar { c -> c.titlecase(Locale.US) }
         }
@@ -994,6 +1271,31 @@ fun DietScreen(onBack: () -> Unit) {
 private fun dietValue(key: String) = if (key == "omnivore") "non-vegetarian" else key
 
 @Composable
+private fun DietTile(title: String, body: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .height(100.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) SelectedTint else CardRest)
+            .border(1.dp, if (selected) Mint else Line, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Icon(
+            if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (selected) Mint else InkMuted,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        Text(title, color = if (selected) Mint else Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(body, color = InkMuted, fontSize = 12.sp)
+    }
+}
+
+// ───────────────────────────── Shared ─────────────────────────────
+
+@Composable
 private fun OnboardScaffold(footer: @Composable () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Canvas).statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -1008,383 +1310,17 @@ private fun OnboardScaffold(footer: @Composable () -> Unit, content: @Composable
 }
 
 @Composable
-private fun StepHeading(
-    kicker: String,
-    title: String,
-    body: String,
-    progress: Float,
-    onBack: (() -> Unit)? = null,
-    progressLabel: String? = null,
-    titleAlignStart: Boolean = false,
-) {
-    val titleAlign = if (titleAlignStart) TextAlign.Start else TextAlign.Center
-    val columnAlign = if (titleAlignStart) Alignment.Start else Alignment.CenterHorizontally
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = columnAlign) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            if (onBack != null) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Ink,
-                    modifier = Modifier
-                        .clickable(onClick = onBack)
-                        .padding(8.dp)
-                        .size(22.dp),
-                )
-            } else {
-                Spacer(Modifier.size(38.dp))
-            }
-            Text(
-                kicker,
-                color = Mint,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
-            )
-            if (progressLabel != null) {
-                Text(
-                    progressLabel,
-                    color = InkMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.End,
-                )
-            } else {
-                Spacer(Modifier.size(38.dp))
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFF2A3142))) {
-            Box(Modifier.fillMaxWidth(progress).height(6.dp).clip(CircleShape).background(Mint))
-        }
-        Spacer(Modifier.height(18.dp))
-        Text(title, color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = titleAlign, lineHeight = 34.sp)
-        Spacer(Modifier.height(8.dp))
-        Text(body, color = InkMuted, fontSize = 14.sp, textAlign = titleAlign, lineHeight = 20.sp)
-    }
-}
+private fun mintSlider() = SliderDefaults.colors(
+    thumbColor = Mint,
+    activeTrackColor = Mint,
+    inactiveTrackColor = CardHighest,
+)
 
-@Composable
-private fun UnitChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (selected) OnMint else InkMuted,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (selected) Mint else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
+private fun fmt1(value: Double): String = String.format(Locale.US, "%.1f", value)
 
-@Composable
-private fun SexPill(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier
-            .clip(CircleShape)
-            .background(if (selected) Mint else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = if (selected) OnMint else Ink, modifier = Modifier.size(16.dp))
-        Text("  $label", color = if (selected) OnMint else Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun StepperIcon(plus: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(CardHighest)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(if (plus) Icons.Filled.Add else Icons.Filled.Remove, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun WeightCard(
-    label: String,
-    value: String,
-    caption: String,
-    modifier: Modifier,
-    onMinus: () -> Unit,
-    onPlus: () -> Unit,
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(CardRest)
-            .border(1.dp, Line, RoundedCornerShape(18.dp))
-            .padding(12.dp),
-    ) {
-        Text(label, color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text(" kg", color = InkMuted, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        Text(caption, color = InkMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StepperIcon(false, Modifier.weight(1f), onMinus)
-            StepperIcon(true, Modifier.weight(1f), onPlus)
-        }
-    }
-}
-
-@Composable
-private fun GoalWeightCard(
-    value: String,
-    caption: String,
-    modifier: Modifier,
-    onMinus: () -> Unit,
-    onPlus: () -> Unit,
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(CardRest)
-            .border(1.dp, Mint.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-            .padding(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("GOAL WEIGHT", color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-            Icon(Icons.Filled.Flag, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = Mint, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text(" kg", color = InkMuted, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.TrendingDown, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-            Text("  $caption", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StepperIcon(false, Modifier.weight(1f), onMinus)
-            StepperIcon(true, Modifier.weight(1f), onPlus)
-        }
-    }
-}
-
-@Composable
-private fun ActivityRow(title: String, body: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (selected) Color(0xFF10261C) else CardRest).border(1.dp, if (selected) Mint.copy(alpha = 0.8f) else Line, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (selected) Mint.copy(alpha = 0.16f) else Canvas), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = if (selected) Mint else InkMuted, modifier = Modifier.size(18.dp))
-        }
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(title, color = if (selected) Mint else Ink, fontWeight = FontWeight.SemiBold)
-            Text(body, color = InkMuted, fontSize = 12.sp)
-        }
-        if (selected) {
-            Box(Modifier.size(22.dp).clip(CircleShape).background(Mint), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = OnMint, modifier = Modifier.size(14.dp))
-            }
-        } else {
-            Box(Modifier.size(18.dp).clip(CircleShape).border(1.dp, Line, CircleShape))
-        }
-    }
-}
-
-@Composable
-private fun GoalTile(title: String, body: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.height(148.dp).clip(RoundedCornerShape(18.dp)).background(if (selected) Color(0xFF10261C) else CardRest).border(1.dp, if (selected) Mint.copy(alpha = 0.7f) else Line, RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (selected) Mint.copy(alpha = 0.16f) else Canvas), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = if (selected) Mint else InkMuted, modifier = Modifier.size(16.dp))
-            }
-            if (selected) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
-            } else {
-                Box(Modifier.size(16.dp).clip(CircleShape).border(1.dp, Line, CircleShape))
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Text(title, color = if (selected) Mint else Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp)
-        Text(body, color = InkMuted, fontSize = 12.sp, lineHeight = 16.sp)
-    }
-}
-
-@Composable
-private fun DietTile(title: String, body: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier
-            .height(120.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Color(0xFF10261C) else CardRest)
-            .border(1.dp, if (selected) Mint else Line, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (selected) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Mint, modifier = Modifier.size(20.dp))
-            } else {
-                Icon(Icons.Filled.RadioButtonUnchecked, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
-            }
-            if (selected) {
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "Active",
-                    color = OnMint,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Mint)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Text(body, color = InkMuted, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun MetricSectionCard(
-    title: String,
-    titleIcon: ImageVector,
-    titleIconTint: Color,
-    badge: String?,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(CardRest)
-            .border(1.dp, Line, RoundedCornerShape(20.dp))
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(titleIcon, contentDescription = null, tint = titleIconTint, modifier = Modifier.size(18.dp))
-            Text("  $title", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            if (badge != null) {
-                Text(
-                    badge,
-                    color = Cyan,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Cyan.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        content()
-    }
-}
-
-@Composable
-private fun MetricInnerCard(
-    leadingIcon: ImageVector,
-    leadingTint: Color,
-    chip: String,
-    metric: String,
-    value: String,
-    unit: String,
-    caption: String,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Canvas)
-            .padding(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(leadingTint.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(leadingIcon, contentDescription = null, tint = leadingTint, modifier = Modifier.size(16.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                chip,
-                color = InkMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(CardHighest)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(metric, color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-        Spacer(Modifier.height(4.dp))
-        Text(value, color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text(unit, color = Mint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text(caption, color = InkMuted, fontSize = 12.sp)
-    }
-}
-
-private val AmberAccent = Color(0xFFFFBC68)
+private fun roundHalf(value: Double): Double = (value * 2).roundToInt() / 2.0
 
 private fun prettyDob(iso: String): String = runCatching {
     val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso) ?: return iso
     SimpleDateFormat("d MMM yyyy", Locale.US).format(date)
 }.getOrDefault(iso)
-
-private fun prettyDobShort(iso: String): String = runCatching {
-    val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso) ?: return iso
-    SimpleDateFormat("d MMM", Locale.US).format(date)
-}.getOrDefault(iso)
-
-@SuppressLint("MissingPermission")
-private fun resolveDevicePlace(context: Context): RegionOption? {
-    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    if (!fine && !coarse) return null
-    val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-    val location = sequenceOf(
-        LocationManager.NETWORK_PROVIDER,
-        LocationManager.GPS_PROVIDER,
-        LocationManager.PASSIVE_PROVIDER,
-    ).mapNotNull { provider ->
-        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
-    }.maxByOrNull { it.time } ?: return null
-    if (!Geocoder.isPresent()) {
-        return PlaceResolver.resolve("${location.latitude},${location.longitude}")
-    }
-    val address = runCatching {
-        @Suppress("DEPRECATION")
-        Geocoder(context, Locale.getDefault()).getFromLocation(location.latitude, location.longitude, 1)
-    }.getOrNull()?.firstOrNull() ?: return null
-    val label = listOfNotNull(address.locality, address.adminArea, address.countryName)
-        .filter { it.isNotBlank() }
-        .distinct()
-        .joinToString(", ")
-        .ifBlank { address.getAddressLine(0).orEmpty() }
-    return PlaceResolver.resolve(label, address.countryCode)
-}

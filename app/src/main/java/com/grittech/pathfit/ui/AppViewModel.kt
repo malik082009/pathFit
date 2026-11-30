@@ -6,12 +6,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.ListenerRegistration
 import com.grittech.pathfit.data.FitPathRepository
+import com.grittech.pathfit.data.FriendlyErrors
 import com.grittech.pathfit.data.Outcome
 import com.grittech.pathfit.domain.DayClock
 import com.grittech.pathfit.domain.DishSearch
 import com.grittech.pathfit.domain.PaceLogic
 import com.grittech.pathfit.domain.PlaceResolver
 import com.grittech.pathfit.domain.ProfileRules
+import com.grittech.pathfit.domain.WeightRules
 import com.grittech.pathfit.model.CommonCard
 import com.grittech.pathfit.model.CustomMealDraft
 import com.grittech.pathfit.model.DishHit
@@ -47,6 +49,7 @@ object Routes {
     const val About = "about"
     const val Biometrics = "biometrics"
     const val Activity = "activity"
+    const val Weight = "weight"
     const val Pace = "pace"
     const val Diet = "diet"
     const val Preview = "preview"
@@ -154,10 +157,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(error = "Agree to the Terms of Service and Privacy Policy.") }
             return
         }
+        if (!repo.isOnline()) {
+            _state.update { it.copy(error = FriendlyErrors.OFFLINE) }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }
             when (val signed = repo.signInWithGoogle(activity)) {
-                is Outcome.Err -> _state.update { it.copy(busy = false, error = signed.message) }
+                is Outcome.Err -> _state.update {
+                    // Dismissing the account chooser is a choice, not a failure.
+                    it.copy(busy = false, error = signed.message.takeIf { m -> m != FriendlyErrors.CANCELLED })
+                }
                 is Outcome.Ok -> when (val boot = repo.bootstrap()) {
                     is Outcome.Err -> _state.update { it.copy(busy = false, error = boot.message) }
                     is Outcome.Ok -> {
@@ -188,7 +198,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }
             when (val result = repo.deleteAccount(activity)) {
-                is Outcome.Err -> _state.update { it.copy(busy = false, error = result.message) }
+                is Outcome.Err -> _state.update {
+                    it.copy(busy = false, error = result.message.takeIf { m -> m != FriendlyErrors.CANCELLED })
+                }
                 is Outcome.Ok -> {
                     go(Routes.SignIn, clear = true)
                     clearListeners()
@@ -850,6 +862,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val route = when (step) {
                 "biometrics" -> Routes.Biometrics
                 "activity_goals" -> Routes.Activity
+                "weight_goal" -> Routes.Weight
                 "target_pace" -> Routes.Pace
                 "diet_safeguards" -> Routes.Diet
                 "preview" -> if (_state.value.targets?.calorieTarget != null) Routes.Preview else Routes.About
@@ -871,6 +884,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun stepRoute(step: String): String = when (step) {
         "biometrics" -> Routes.Biometrics
         "activity_goals" -> Routes.Activity
+        "weight_goal" -> Routes.Weight
         "target_pace" -> Routes.Pace
         "diet_safeguards" -> Routes.Diet
         "preview" -> Routes.Preview
@@ -882,7 +896,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (draft.displayName.isBlank()) return "Add the name we should use."
         if (draft.locationLabel.isBlank() || draft.countryCode.isBlank()) return "Choose where you are based."
         if (draft.dateOfBirth.length != 10) return "Choose a date of birth."
-        if (draft.sexAtBirth != "male" && draft.sexAtBirth != "female") return "Choose biological sex."
+        if (ProfileRules.formulaSex(draft.gender, draft.sexAtBirth) == null) return "Choose your gender."
+        if (ProfileRules.ageYears(draft.dateOfBirth) == null) return "Choose a valid date of birth."
+        if (!WeightRules.check(draft).ok) return WeightRules.check(draft).error
         if (draft.heightCm !in 120..230) return "Height must be between 120 and 230 cm."
         if (draft.weightKg !in 30.0..300.0) return "Weight must be between 30 and 300 kg."
         if (draft.targetWeightKg !in 30.0..300.0) return "Target weight must be between 30 and 300 kg."

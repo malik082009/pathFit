@@ -30,6 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Restaurant
@@ -69,12 +72,14 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.grittech.pathfit.data.FriendlyErrors
 import com.grittech.pathfit.ui.components.findActivity
 import com.grittech.pathfit.ui.components.rememberFitViewModel
 import com.grittech.pathfit.ui.theme.Canvas
 import com.grittech.pathfit.ui.theme.CardHigh
 import com.grittech.pathfit.ui.theme.CardHighest
 import com.grittech.pathfit.ui.theme.CardRest
+import com.grittech.pathfit.ui.theme.Danger
 import com.grittech.pathfit.ui.theme.Ink
 import com.grittech.pathfit.ui.theme.InkDim
 import com.grittech.pathfit.ui.theme.InkMuted
@@ -311,6 +316,7 @@ fun SignInScreen() {
     val state by vm.state.collectAsStateWithLifecycle()
     val activity = LocalContext.current.findActivity()
     var showTerms by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.clearError() }
 
     Column(
         Modifier
@@ -384,9 +390,13 @@ fun SignInScreen() {
 
         Spacer(Modifier.height(24.dp))
 
-        if (state.error != null) {
-            Text(state.error ?: "", color = Color(0xFFFFB4AB), fontSize = 13.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(10.dp))
+        state.error?.let { message ->
+            SignInErrorCard(
+                message = message,
+                offline = message == FriendlyErrors.OFFLINE || message == FriendlyErrors.TIMEOUT,
+                onDismiss = { vm.clearError() },
+            )
+            Spacer(Modifier.height(14.dp))
         }
 
         Row(
@@ -456,6 +466,46 @@ fun SignInScreen() {
             text = {
                 Text("FitPath uses your Google account only to keep your profile, meals, and targets on your uid. Nutrition figures are estimates, not a medical diagnosis.")
             },
+        )
+    }
+}
+
+@Composable
+private fun SignInErrorCard(message: String, offline: Boolean, onDismiss: () -> Unit) {
+    val tone = Danger
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(tone.copy(alpha = 0.10f))
+            .border(1.dp, tone.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            if (offline) Icons.Filled.WifiOff else Icons.Filled.ErrorOutline,
+            contentDescription = null,
+            tint = tone,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(
+                if (offline) "You're offline" else "Couldn't sign you in",
+                color = Ink,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(message, color = InkMuted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Icon(
+            Icons.Filled.Close,
+            contentDescription = "Dismiss",
+            tint = InkMuted,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .size(18.dp)
+                .clickable(onClick = onDismiss),
         )
     }
 }

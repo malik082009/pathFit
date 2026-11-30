@@ -3,11 +3,14 @@ package com.grittech.pathfit.model
 data class OnboardingDraft(
     val onboardingStep: String = "about_you",
     val displayName: String = "",
-    val countryCode: String = "PK",
-    val regionKey: String? = "pk-punjab",
-    val locationLabel: String = "Lahore, Punjab",
-    val dateOfBirth: String = "1998-05-14",
-    val sexAtBirth: String = "male",
+    val countryCode: String = "",
+    val regionKey: String? = null,
+    val locationLabel: String = "",
+    val dateOfBirth: String = "",
+    /** UI identity choice: male | female | other (blank until chosen). */
+    val gender: String = "",
+    /** Baseline used by the calorie formula; backend accepts male | female only. */
+    val sexAtBirth: String = "",
     val heightCm: Int = 178,
     val heightUnit: String = "cm",
     val weightKg: Double = 78.5,

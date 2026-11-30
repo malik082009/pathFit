@@ -69,6 +69,14 @@ object PlaceResolver {
         "gb-london" to "London",
     )
 
+    fun countryName(code: String): String = countryNames[code.uppercase()] ?: code.uppercase()
+
+    fun regionName(key: String?): String? = migrateRegionKey(key)?.let { regionNames[it] }
+
+    /** Supported country for a device locale code, or null when we have no catalog for it. */
+    fun supportedCountry(code: String?): String? =
+        code?.trim()?.uppercase()?.takeIf { it in countryNames }
+
     fun countries(): List<CountryNode> = countryNames.map { (code, name) -> CountryNode(code, name) }
         .sortedBy { it.name }
 
@@ -551,57 +559,77 @@ object PaceLogic {
         else -> 0.5
     }
 
-    fun headline(goal: String): String = when (goal) {
-        "build_muscle" -> "Target Pace & Daily Surplus"
-        "maintain" -> "Target Pace & Daily Burn"
-        "eat_healthier" -> "Target Pace & Daily Burn"
-        else -> "Target Pace & Daily Burn"
-    }
+    fun headline(goal: String): String =
+        if (goal == "build_muscle") "Pace & Daily Surplus" else "Pace & Daily Burn"
 
     fun subhead(goal: String): String = when (goal) {
-        "build_muscle" -> "Calibrate your daily energy surplus for controlled lean muscle growth without excessive fat accumulation."
-        "maintain" -> "Keep intake near your burn. Movement stays gentle so weight holds steady."
-        "eat_healthier" -> "A near-zero pace keeps the focus on food quality rather than a hard cut or surplus."
-        else -> "Calibrate your weekly rate of change and calculate exact daily walking and calorie burn targets to reach your goal safely."
+        "build_muscle" -> "Set a controlled surplus for lean gain."
+        "maintain" -> "Keep intake close to your daily burn."
+        "eat_healthier" -> "Focus on food quality, not a hard cut."
+        else -> "Set your weekly rate and daily movement."
     }
 
     fun badge(goal: String, pace: Double): String {
         val recommended = abs(pace - defaultPace(goal)) < 0.001
         return when (goal) {
-            "build_muscle" -> if (recommended) "LEAN HYPERTROPHY (RECOMMENDED)" else "LEAN HYPERTROPHY PACE"
-            "maintain" -> "WEIGHT MAINTENANCE"
-            "eat_healthier" -> "HEALTHIER EATING"
-            else -> if (recommended) "STEADY FAT LOSS (RECOMMENDED)" else "WEEKLY FAT-LOSS PACE"
+            "build_muscle" -> if (recommended) "Lean gain · Recommended" else "Lean gain"
+            "maintain" -> "Maintenance"
+            "eat_healthier" -> "Healthy eating"
+            else -> if (recommended) "Steady loss · Recommended" else "Fat loss"
         }
     }
 
     fun movementCaption(goal: String, pace: Double): String = when (goal) {
         "build_muscle" -> when {
-            pace <= 0.15 -> "~4.5 km • 40–50 mins daily walking"
-            pace <= 0.25 -> "~5.5 km • 50–60 mins daily walking"
-            pace <= 0.40 -> "~6.5 km • 55–70 mins daily walking"
-            else -> "~7.5 km • 65–80 mins daily walking"
+            pace <= 0.15 -> "~4.5 km · 40–50 min walking"
+            pace <= 0.25 -> "~5.5 km · 50–60 min walking"
+            pace <= 0.40 -> "~6.5 km · 55–70 min walking"
+            else -> "~7.5 km · 65–80 min walking"
         }
-        "maintain", "eat_healthier" -> "~4.5 km • 40–55 mins daily walking"
+        "maintain", "eat_healthier" -> "~4.5 km · 40–55 min walking"
         else -> when {
-            pace <= 0.25 -> "~5.0 km • 45–60 mins total daily walking"
-            pace <= 0.50 -> "~6.5 km • 60–75 mins total daily walking"
-            pace <= 0.75 -> "~7.5 km • 70–85 mins total daily walking"
-            else -> "~8.5 km • 80–95 mins total daily walking"
+            pace <= 0.25 -> "~5.0 km · 45–60 min walking"
+            pace <= 0.50 -> "~6.5 km · 60–75 min walking"
+            pace <= 0.75 -> "~7.5 km · 70–85 min walking"
+            else -> "~8.5 km · 80–95 min walking"
         }
+    }
+
+    /** Midpoint of the daily burn band (kcal) for fat-loss paces. */
+    fun burnMidKcal(pace: Double): Int = when {
+        pace <= 0.25 -> 350
+        pace <= 0.50 -> 500
+        pace <= 0.75 -> 625
+        else -> 775
     }
 
     fun burnSplitCaption(goal: String, pace: Double): String {
         if (goal == "build_muscle" || goal == "maintain" || goal == "eat_healthier") return ""
-        val mid = when {
-            pace <= 0.25 -> 350
-            pace <= 0.50 -> 500
-            pace <= 0.75 -> 625
-            else -> 775
-        }
-        val walk = (mid * 0.65).roundToInt()
-        val neat = mid - walk
-        return "~$walk kcal Walking (65%)  ·  ~$neat kcal Daily NEAT (35%)"
+        val mid = burnMidKcal(pace)
+        val exercise = (mid * 0.65).roundToInt()
+        return "~$exercise kcal exercise · ~${mid - exercise} kcal daily NEAT"
+    }
+
+    /** Ways to burn weight besides running. Value is MET (metabolic equivalent). */
+    data class Workout(val key: String, val label: String, val met: Double)
+
+    val workouts = listOf(
+        Workout("walk", "Brisk walking", 4.3),
+        Workout("bike", "Cycling", 6.8),
+        Workout("swim", "Swimming", 5.8),
+        Workout("strength", "Strength training", 5.0),
+        Workout("hiit", "HIIT", 8.0),
+        Workout("rope", "Skipping rope", 10.0),
+        Workout("sport", "Badminton / football", 6.0),
+        Workout("yoga", "Yoga / pilates", 3.0),
+        Workout("run", "Running", 9.0),
+    )
+
+    /** Minutes of [workout] needed to burn [kcal] at [weightKg] (kcal/min = MET × 3.5 × kg / 200). */
+    fun minutesFor(workout: Workout, weightKg: Double, kcal: Int): Int {
+        val perMinute = workout.met * 3.5 * weightKg / 200.0
+        if (perMinute <= 0.0) return 0
+        return (kcal / perMinute / 5.0).roundToInt().times(5).coerceAtLeast(5)
     }
 
     fun reachPhrase(currentKg: Double, targetKg: Double, paceKgWeek: Double, now: Long = System.currentTimeMillis()): String? {
@@ -641,30 +669,39 @@ object PaceLogic {
 
     fun burnOrSurplus(goal: String, pace: Double): Pair<String, String> = when (goal) {
         "build_muscle" -> when {
-            pace <= 0.15 -> "+150 – 250" to "~25g protein buffer + glycogen recovery"
-            pace <= 0.25 -> "+250 – 350" to "~35g protein buffer + glycogen recovery"
-            pace <= 0.40 -> "+350 – 450" to "~45g protein buffer + glycogen recovery"
-            else -> "+450 – 550" to "~55g protein buffer + glycogen recovery"
+            pace <= 0.15 -> "+150 – 250" to "~25 g protein buffer + recovery"
+            pace <= 0.25 -> "+250 – 350" to "~35 g protein buffer + recovery"
+            pace <= 0.40 -> "+350 – 450" to "~45 g protein buffer + recovery"
+            else -> "+450 – 550" to "~55 g protein buffer + recovery"
         }
         "maintain", "eat_healthier" -> "Matched" to "Intake stays near your daily burn"
         else -> when {
-            pace <= 0.25 -> "300 – 400" to "Non-exercise NEAT + intentional steady activity"
-            pace <= 0.50 -> "450 – 550" to "Non-exercise NEAT + intentional steady activity"
-            pace <= 0.75 -> "550 – 700" to "Non-exercise NEAT + intentional steady activity"
-            else -> "700 – 850" to "Non-exercise NEAT + intentional steady activity"
+            pace <= 0.25 -> "300 – 400" to "Daily movement + steady activity"
+            pace <= 0.50 -> "450 – 550" to "Daily movement + steady activity"
+            pace <= 0.75 -> "550 – 700" to "Daily movement + steady activity"
+            else -> "700 – 850" to "Daily movement + steady activity"
         }
     }
 }
 
 object ProfileRules {
     fun ageYears(dob: String, now: Long = System.currentTimeMillis()): Int? {
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val date = fmt.parse(dob) ?: return null
+        if (dob.length != 10) return null
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        val date = runCatching { fmt.parse(dob) }.getOrNull() ?: return null
         val born = Calendar.getInstance().apply { time = date }
         val today = Calendar.getInstance().apply { timeInMillis = now }
         var years = today.get(Calendar.YEAR) - born.get(Calendar.YEAR)
         if (today.get(Calendar.DAY_OF_YEAR) < born.get(Calendar.DAY_OF_YEAR)) years -= 1
-        return years
+        return years.takeIf { it >= 0 }
+    }
+
+    /** Sex used by the calorie formula for a UI gender choice (null while undecided). */
+    fun formulaSex(gender: String, sexAtBirth: String): String? = when (gender) {
+        "male" -> "male"
+        "female" -> "female"
+        "other" -> sexAtBirth.takeIf { it == "male" || it == "female" }
+        else -> null
     }
 
     fun cmToTotalInches(cm: Int): Int = (cm / 2.54).roundToInt()
@@ -753,6 +790,71 @@ object ProfileRules {
                 "Steady Metabolic Care" to "Your target sits close to today's weight."
         }
     }
+}
+
+/** Goal-weight sanity checks shown on the Weight step. */
+object WeightRules {
+    const val MIN_KG = 30.0
+    const val MAX_KG = 300.0
+
+    data class Check(
+        val deltaKg: Double,
+        /** Blocks Continue when set. */
+        val error: String?,
+        /** Advisory only. */
+        val warning: String?,
+        val goalBmi: Double?,
+        val weeks: Int?,
+    ) {
+        val ok get() = error == null
+    }
+
+    fun bmi(weightKg: Double, heightCm: Int): Double? =
+        if (heightCm <= 0) null else weightKg / ((heightCm / 100.0) * (heightCm / 100.0))
+
+    fun check(draft: OnboardingDraft): Check {
+        val delta = ((draft.targetWeightKg - draft.weightKg) * 10).roundToInt() / 10.0
+        val goalBmi = bmi(draft.targetWeightKg, draft.heightCm)
+        val error = when {
+            draft.weightKg !in MIN_KG..MAX_KG || draft.targetWeightKg !in MIN_KG..MAX_KG ->
+                "Weights must be between 30 and 300 kg."
+            draft.goal == "lose" && delta >= 0 -> "Goal weight must be below your current weight."
+            draft.goal == "build_muscle" && delta <= 0 -> "Goal weight must be above your current weight."
+            else -> null
+        }
+        val warning = when {
+            error != null -> null
+            goalBmi != null && goalBmi < 18.5 -> "This goal is below the healthy BMI range (18.5+)."
+            goalBmi != null && goalBmi >= 30 && draft.goal == "build_muscle" ->
+                "This goal sits in the obese BMI range."
+            abs(delta) > 0.0 && abs(delta) / draft.weightKg > 0.30 ->
+                "A change over 30% of body weight is best done in stages."
+            else -> null
+        }
+        val weeks = if (draft.weeklyPaceKg > 0 && abs(delta) > 0.05) {
+            Math.ceil(abs(delta) / draft.weeklyPaceKg).toInt()
+        } else null
+        return Check(delta, error, warning, goalBmi, weeks)
+    }
+
+    fun bmiCategory(bmi: Double): String = when {
+        bmi < 18.5 -> "Underweight"
+        bmi < 25.0 -> "Healthy"
+        bmi < 30.0 -> "Overweight"
+        else -> "Obese"
+    }
+
+    /** Healthy goal range (BMI 18.5–24.9) for a height. */
+    fun healthyRangeKg(heightCm: Int): ClosedFloatingPointRange<Double> {
+        val m2 = (heightCm / 100.0) * (heightCm / 100.0)
+        return (18.5 * m2)..(24.9 * m2)
+    }
+}
+
+/** Ordered onboarding steps: drives the progress header and routing. */
+object OnboardingFlow {
+    val steps = listOf("About you", "Biometrics", "Activity", "Weight", "Pace", "Diet")
+    val total get() = steps.size
 }
 
 object LocalCatalog {

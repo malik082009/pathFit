@@ -7,7 +7,6 @@ import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Timestamp
@@ -88,10 +87,9 @@ class FitPathRepository(context: Context) {
         val credential = GoogleAuthProvider.getCredential(google.idToken, null)
         auth.signInWithCredential(credential).await()
         Outcome.Ok(Unit)
-    } catch (cancelled: GetCredentialCancellationException) {
-        Outcome.Err("Sign-in cancelled")
     } catch (error: Exception) {
-        Outcome.Err(error.fitMessage())
+        Log.w(TAG, "signIn failed: ${error.rawMessage()}", error)
+        Outcome.Err(FriendlyErrors.forSignIn(error))
     }
 
     fun signOut() {
@@ -117,7 +115,7 @@ class FitPathRepository(context: Context) {
         Log.d(TAG, "userBootstrap raw=$data")
         Outcome.Ok(parseBootstrap(data))
     } catch (error: Exception) {
-        if (error.fitMessage().contains("ENTITLEMENT_INITIALIZING", ignoreCase = true)) {
+        if (error.rawMessage().contains("ENTITLEMENT_INITIALIZING", ignoreCase = true)) {
             try {
                 val retry = call("userBootstrap", emptyMap(), 40)
                 Log.d(TAG, "userBootstrap retry raw=$retry")
@@ -1028,10 +1026,15 @@ class FitPathRepository(context: Context) {
     }
 }
 
+/** User-facing copy. Raw SDK text is logged, never displayed. */
 private fun Exception.fitMessage(): String {
+    Log.w("FitPathFirebase", "request failed: ${rawMessage()}", this)
+    return FriendlyErrors.forRequest(this)
+}
+
+private fun Exception.rawMessage(): String {
     val functions = this as? FirebaseFunctionsException
     val code = functions?.code?.name
     val text = message?.takeIf { it.isNotBlank() }
     return listOfNotNull(code?.lowercase()?.replace('_', ' '), text).distinct().joinToString(": ")
-        .ifBlank { "Something went wrong. Try again." }
 }

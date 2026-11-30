@@ -26,6 +26,7 @@ import com.grittech.pathfit.ui.screens.QuickLogScreen
 import com.grittech.pathfit.ui.screens.RecipeScreen
 import com.grittech.pathfit.ui.screens.SignInScreen
 import com.grittech.pathfit.ui.screens.SplashScreen
+import com.grittech.pathfit.ui.screens.WeightScreen
 import com.grittech.pathfit.ui.screens.StaplesScreen
 import com.grittech.pathfit.ui.screens.StatsScreen
 import com.grittech.pathfit.ui.theme.FitPathTheme
@@ -62,6 +63,12 @@ class MainActivity : ComponentActivity() {
                     }
                     composable(Routes.Activity) {
                         ActivityScreen(
+                            onNext = { nav.navigate(Routes.Weight) },
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+                    composable(Routes.Weight) {
+                        WeightScreen(
                             onNext = { nav.navigate(Routes.Pace) },
                             onBack = { nav.popBackStack() },
                         )
