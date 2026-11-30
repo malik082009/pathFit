@@ -39,6 +39,8 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private fun deliver(context: Context, kind: String, slot: String?) {
+        // No nudges to log once the trial or subscription has ended; the paywall handles that.
+        if (TodayStore(context).isBlocked()) return
         val settings = SettingsStore.get(context).current
         val res = LocaleHelper.wrap(context).resources
         val stored = TodayStore(context).load()

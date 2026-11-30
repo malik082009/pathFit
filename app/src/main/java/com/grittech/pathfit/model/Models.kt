@@ -1,5 +1,7 @@
 package com.grittech.pathfit.model
 
+import com.grittech.pathfit.domain.Entitlement
+
 data class OnboardingDraft(
     val onboardingStep: String = "about_you",
     val displayName: String = "",
@@ -82,6 +84,7 @@ data class BootstrapResult(
     val uid: String,
     val onboardingStatus: String,
     val subscriptionStatus: String,
+    val entitlement: Entitlement = Entitlement(),
 )
 
 data class CommonItem(

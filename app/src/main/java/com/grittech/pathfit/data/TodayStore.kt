@@ -21,8 +21,19 @@ class TodayStore(context: Context) {
         prefs.edit().putString(KEY, encode(snapshot).toString()).apply()
     }
 
+    /** Epoch ms when free access ends (trial end, or end of a cancelled period). 0 means no known limit. */
+    var accessUntilMs: Long
+        get() = prefs.getLong("accessUntilMs", 0L)
+        set(value) = prefs.edit().putLong("accessUntilMs", value).apply()
+
+    /** True once the trial or subscription has ended, so reminders and the widget stop prompting new logs. */
+    fun isBlocked(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val until = accessUntilMs
+        return until in 1..nowMs
+    }
+
     fun clear() {
-        prefs.edit().remove(KEY).apply()
+        prefs.edit().remove(KEY).remove("accessUntilMs").apply()
     }
 
     private fun encode(s: TodaySnapshot) = JSONObject().apply {

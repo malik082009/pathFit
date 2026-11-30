@@ -7,6 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.ListenerRegistration
 import com.grittech.pathfit.data.AppSettings
 import com.grittech.pathfit.R
+import com.grittech.pathfit.billing.BillingManager
+import com.grittech.pathfit.billing.PlanOffer
+import com.grittech.pathfit.billing.PurchaseEvent
+import com.grittech.pathfit.domain.Entitlement
+import com.grittech.pathfit.domain.SubscriptionRules
 import com.grittech.pathfit.data.FitPathRepository
 import com.grittech.pathfit.data.LocaleHelper
 import com.grittech.pathfit.data.SettingsStore
@@ -89,6 +94,7 @@ object Routes {
     const val Sleep = "sleep_log"
     const val History = "history"
     const val Help = "help"
+    const val Paywall = "paywall"
 }
 
 data class FitUiState(
@@ -147,6 +153,12 @@ data class FitUiState(
     val historyLoading: Boolean = false,
     val historyDays: Int = 7,
     val exportBusy: Boolean = false,
+    val entitlementInfo: Entitlement = Entitlement(),
+    val plans: List<PlanOffer> = emptyList(),
+    val plansLoading: Boolean = false,
+    val plansUnavailable: Boolean = false,
+    val billingBusy: Boolean = false,
+    val billingMessage: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -191,6 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             splashError = null,
                             onboardingStatus = boot.value.onboardingStatus,
                             entitlement = boot.value.subscriptionStatus,
+                            entitlementInfo = boot.value.entitlement,
                         )
                     }
                     attach(uid, navigate = false)
@@ -225,6 +238,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                 busy = false,
                                 onboardingStatus = boot.value.onboardingStatus,
                                 entitlement = boot.value.subscriptionStatus,
+                                entitlementInfo = boot.value.entitlement,
                             )
                         }
                         if (uid != null) attach(uid, navigate = false)
@@ -309,7 +323,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             busy = false,
                             targets = result.value,
                             onboardingStatus = "complete",
-                            entitlement = "trialing",
+                            entitlement = if (it.entitlement in setOf("none", "")) "trialing" else it.entitlement,
+                            entitlementInfo = it.entitlementInfo.takeIf { e -> e.status !in setOf("none", "", "trialing") }
+                                ?: it.entitlementInfo.copy(
+                                    status = "trialing",
+                                    trialStartedAtMs = it.entitlementInfo.trialStartedAtMs ?: startLocalTrial(),
+                                ),
                         )
                     }
                     go(Routes.Preview, clear = true)
@@ -449,6 +468,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logCustomOnce() {
+        if (!ensureAccess()) return
         val custom = _state.value.custom
         if (custom.items.isEmpty()) return
         viewModelScope.launch {
@@ -573,6 +593,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val dish = state.dishes.firstOrNull { it.dishId == state.selectedDishId } ?: return
         val portion = state.dishPortion
         if (state.pickerMode == PickerMode.LogOnce) {
+            if (!ensureAccess()) return
             viewModelScope.launch {
                 val item = dish.toUsualItem(portion, state.dishPrep)
                 when (val result = repo.logItems(state.dayKey, state.selectedSlot, dish.nameEn, listOf(item), null)) {
@@ -591,6 +612,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveCustom(logToday: Boolean) {
+        if (logToday && !ensureAccess()) return
         val custom = _state.value.custom
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }
@@ -845,6 +867,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            // Keep reminders and the widget in step with the plan (trial end, cancellation, renewal).
+            _state.map { it.entitlementInfo }.distinctUntilChanged().collect {
+                publishAccessLimit()
+                LogWidgetProvider.refresh(getApplication<Application>())
+            }
+        }
+        viewModelScope.launch {
             _state.map { buildSnapshot(it) }.filterNotNull().distinctUntilChanged().collect { snap ->
                 todayStore.save(snap.copy(updatedAt = System.currentTimeMillis()))
                 LogWidgetProvider.refresh(getApplication<Application>())
@@ -894,6 +923,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logExercise(type: String, minutes: Int, note: String) {
+        if (!ensureAccess()) return
         val s = _state.value
         val kcal = ExerciseCatalog.kcal(type, minutes, s.draft.weightKg)
         viewModelScope.launch {
@@ -914,6 +944,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [bedMin] and [wakeMin] are minutes after midnight; bed may be the evening before wake. */
     fun logSleep(bedMin: Int, wakeMin: Int, quality: Int) {
+        if (!ensureAccess()) return
         val s = _state.value
         val tz = s.draft.timezone
         val hours = SleepRules.hoursBetween(bedMin, wakeMin)
@@ -971,6 +1002,128 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(block: (AppSettings) -> AppSettings) = settingsStore.update(block)
 
+    // ───────────── Subscription: 7-day trial, then Google Play Billing ─────────────
+
+    private var billing: BillingManager? = null
+
+    private fun billingManager(): BillingManager =
+        billing ?: BillingManager(getApplication<Application>()) { event -> onPurchaseEvent(event) }.also { billing = it }
+
+    private fun startLocalTrial(): Long {
+        val existing = repo.session.trialStartMs
+        if (existing > 0) return existing
+        val now = System.currentTimeMillis()
+        repo.session.trialStartMs = now
+        return now
+    }
+
+    /** What the user may do right now (trial days left, subscribed, or locked). The server stays the authority. */
+    fun accessState(): SubscriptionRules.State = SubscriptionRules.evaluate(
+        _state.value.entitlementInfo,
+        repo.session.trialStartMs.takeIf { it > 0 },
+        System.currentTimeMillis(),
+    )
+
+    /** Call before creating a log. Sends the user to the paywall and returns false when access has ended. */
+    private fun ensureAccess(): Boolean {
+        if (accessState().canLog) return true
+        go(Routes.Paywall)
+        loadPlans()
+        return false
+    }
+
+    private fun publishAccessLimit() {
+        val st = accessState()
+        todayStore.accessUntilMs = when {
+            !st.canLog -> 1L
+            st.access == SubscriptionRules.Access.Trial || !st.willRenew -> st.endsAtMs ?: 0L
+            else -> 0L
+        }
+    }
+
+    fun openPaywall() {
+        go(Routes.Paywall)
+        loadPlans()
+    }
+
+    fun loadPlans() {
+        if (_state.value.plansLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(plansLoading = true, plansUnavailable = false) }
+            val plans = runCatching { billingManager().loadPlans() }.getOrDefault(emptyList())
+            _state.update { it.copy(plansLoading = false, plans = plans, plansUnavailable = plans.isEmpty()) }
+        }
+    }
+
+    fun purchase(activity: android.app.Activity, plan: PlanOffer) {
+        if (_state.value.billingBusy) return
+        _state.update { it.copy(billingBusy = true, billingMessage = null) }
+        if (!billingManager().launch(activity, plan)) {
+            _state.update { it.copy(billingBusy = false) }
+        }
+    }
+
+    private fun onPurchaseEvent(event: PurchaseEvent) {
+        when (event) {
+            is PurchaseEvent.Purchased -> verifyPurchase(event.purchase, restored = false)
+            PurchaseEvent.Pending -> _state.update { it.copy(billingBusy = false, billingMessage = str(R.string.paywall_pending)) }
+            PurchaseEvent.Cancelled -> _state.update { it.copy(billingBusy = false) }
+            is PurchaseEvent.Failed -> _state.update { it.copy(billingBusy = false, billingMessage = str(R.string.paywall_error)) }
+        }
+    }
+
+    private fun verifyPurchase(purchase: com.android.billingclient.api.Purchase, restored: Boolean) {
+        val productId = purchase.products.firstOrNull() ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(billingBusy = true, billingMessage = null) }
+            when (val result = repo.verifyPurchase(purchase.purchaseToken, productId)) {
+                is Outcome.Ok -> {
+                    billing?.acknowledge(purchase)
+                    _state.update {
+                        it.copy(
+                            billingBusy = false,
+                            entitlement = result.value.status,
+                            entitlementInfo = result.value,
+                            billingMessage = str(if (restored) R.string.paywall_restored else R.string.paywall_success),
+                        )
+                    }
+                    publishAccessLimit()
+                }
+                is Outcome.Err -> _state.update {
+                    it.copy(billingBusy = false, billingMessage = str(R.string.paywall_verify_failed))
+                }
+            }
+        }
+    }
+
+    fun restorePurchases() {
+        viewModelScope.launch {
+            _state.update { it.copy(billingBusy = true, billingMessage = null) }
+            val owned = runCatching { billingManager().activePurchases() }.getOrDefault(emptyList())
+            if (owned.isEmpty()) {
+                _state.update { it.copy(billingBusy = false, billingMessage = str(R.string.paywall_nothing_to_restore)) }
+                return@launch
+            }
+            owned.forEach { verifyPurchase(it, restored = true) }
+        }
+    }
+
+    /** Re-reads the plan from the backend (for example after a renewal or when the app returns to the foreground). */
+    fun refreshEntitlement() {
+        if (repo.currentUid() == null) return
+        viewModelScope.launch {
+            when (val boot = repo.bootstrap()) {
+                is Outcome.Ok -> {
+                    _state.update { it.copy(entitlement = boot.value.subscriptionStatus, entitlementInfo = boot.value.entitlement) }
+                    publishAccessLimit()
+                }
+                is Outcome.Err -> Unit
+            }
+        }
+    }
+
+    fun clearBillingMessage() = _state.update { it.copy(billingMessage = null) }
+
     fun selectTab(tab: HomeTab) = _state.update { it.copy(homeTab = tab) }
 
     fun selectSlot(slot: String) = _state.update { it.copy(selectedSlot = slot, showAdjust = false) }
@@ -1006,6 +1159,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logUsual(id: String) {
+        if (!ensureAccess()) return
         val usual = _state.value.usuals.firstOrNull { it.id == id } ?: return
         viewModelScope.launch {
             _state.update { it.copy(busy = true, selectedSlot = usual.mealSlot) }
@@ -1019,6 +1173,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logHero(adjusted: Boolean) {
+        if (!ensureAccess()) return
         val usual = heroUsual() ?: return
         val items = if (adjusted) _state.value.adjustItems else usual.items
         viewModelScope.launch {
@@ -1048,6 +1203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setWaterGlasses(count: Int) {
+        if (!ensureAccess()) return
         val target = count.coerceIn(0, 8)
         val previousMl = _state.value.waterMl
         val dayKey = _state.value.dayKey
@@ -1064,6 +1220,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logCommonOnce(card: CommonCard) {
+        if (!ensureAccess()) return
         viewModelScope.launch {
             val items = card.items.map { item ->
                 UsualItem(
@@ -1229,6 +1386,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             go(route, clear = true)
             return
         }
+        // An ended trial or subscription lands on the paywall first; history and export stay reachable from there.
+        if (!accessState().canLog) {
+            go(Routes.Paywall, clear = true)
+            loadPlans()
+            return
+        }
         if (_state.value.targets?.status != "active") {
             when (val refreshed = repo.refreshTargets()) {
                 is Outcome.Ok -> _state.update { it.copy(targets = refreshed.value) }
@@ -1292,6 +1455,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         clearListeners()
         repo.close()
+        billing?.close()
         super.onCleared()
     }
 

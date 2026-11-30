@@ -72,6 +72,7 @@ fun TodayHealthSection(onOpenQuickLog: (String) -> Unit) {
     val snap = remember(state) { vm.todaySnapshot() }
     val settings = state.settings
 
+    TrialBanner()
     Spacer(Modifier.height(14.dp))
     SectionHeading(stringResource(R.string.quick_log_title))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -253,5 +254,42 @@ fun HistoryEntryCard(onClick: () -> Unit) {
             Text(stringResource(R.string.history_entry_subtitle), color = InkMuted, fontSize = 12.sp)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = InkMuted)
+    }
+}
+
+/** "Free trial: N days left" with a Subscribe shortcut. Turns amber for the last two days. */
+@Composable
+fun TrialBanner() {
+    val vm = rememberFitViewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val access = remember(state.entitlementInfo) { vm.accessState() }
+    if (access.access != com.grittech.pathfit.domain.SubscriptionRules.Access.Trial) return
+    val days = access.trialDaysLeft ?: return
+    val tone = if (days <= 2) Amber else Mint
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(tone.copy(alpha = 0.12f))
+            .border(1.dp, tone.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .clickable { vm.openPaywall() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (days <= 1) stringResource(R.string.trial_banner_last) else stringResource(R.string.trial_banner_days, days),
+            color = Ink,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            stringResource(R.string.trial_banner_cta),
+            color = OnMint,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            modifier = Modifier.clip(CircleShape).background(tone).padding(horizontal = 14.dp, vertical = 7.dp),
+        )
     }
 }

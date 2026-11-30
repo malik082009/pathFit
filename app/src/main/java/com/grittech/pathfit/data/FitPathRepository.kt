@@ -27,6 +27,8 @@ import com.grittech.pathfit.R
 import com.grittech.pathfit.domain.DishSearch
 import com.grittech.pathfit.domain.LocalCatalog
 import com.grittech.pathfit.domain.PlaceResolver
+import com.grittech.pathfit.domain.Entitlement
+import com.grittech.pathfit.domain.SubscriptionRules
 import com.grittech.pathfit.domain.asStringKeyMap
 import com.grittech.pathfit.domain.fitBool
 import com.grittech.pathfit.domain.fitInt
@@ -186,6 +188,22 @@ class FitPathRepository(context: Context) {
         } else {
             Outcome.Err(error.fitMessage())
         }
+    }
+
+    /**
+     * Sends a Google Play purchase to the backend, which verifies it with the Play Developer API,
+     * acknowledges it and returns the updated entitlement. The app never trusts a purchase on its own.
+     */
+    suspend fun verifyPurchase(purchaseToken: String, productId: String): Outcome<Entitlement> = try {
+        val response = call(
+            "billingVerifyPurchase",
+            mapOf("purchaseToken" to purchaseToken, "productId" to productId, "packageName" to appContext.packageName),
+            40,
+        )
+        val map = response.fitMap("entitlement").ifEmpty { response }
+        Outcome.Ok(SubscriptionRules.fromMap(map))
+    } catch (error: Exception) {
+        Outcome.Err(error.fitMessage())
     }
 
     suspend fun completeOnboarding(draft: OnboardingDraft): Outcome<Targets> {
@@ -1024,6 +1042,7 @@ class FitPathRepository(context: Context) {
             uid = data.fitString("uid") ?: currentUid().orEmpty(),
             onboardingStatus = data.fitString("onboardingStatus") ?: "pending",
             subscriptionStatus = entitlement.fitString("subscriptionStatus") ?: "none",
+            entitlement = SubscriptionRules.fromMap(entitlement),
         )
     }
 

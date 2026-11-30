@@ -19,6 +19,7 @@ import com.grittech.pathfit.ui.AppViewModel
 import com.grittech.pathfit.ui.screens.ExerciseScreen
 import com.grittech.pathfit.ui.screens.HelpScreen
 import com.grittech.pathfit.ui.screens.HistoryScreen
+import com.grittech.pathfit.ui.screens.PaywallScreen
 import com.grittech.pathfit.ui.screens.SettingsScreen
 import com.grittech.pathfit.ui.screens.SleepScreen
 import com.grittech.pathfit.ui.theme.resolveDark
@@ -158,6 +159,13 @@ class MainActivity : ComponentActivity() {
                     composable(Routes.Sleep) { SleepScreen(onBack = { nav.popBackStack() }) }
                     composable(Routes.History) { HistoryScreen(onBack = { nav.popBackStack() }) }
                     composable(Routes.Help) { HelpScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.Paywall) {
+                        PaywallScreen(
+                            // Once the trial has ended the paywall is the only way forward, so Back only works when there is a screen behind it.
+                            onClose = { if (nav.previousBackStackEntry != null) nav.popBackStack() },
+                            onContinue = { vm.useDashboard() },
+                        )
+                    }
                     composable(Routes.Habits) {
                         HabitsLadderScreen(
                             onBack = { nav.popBackStack() },

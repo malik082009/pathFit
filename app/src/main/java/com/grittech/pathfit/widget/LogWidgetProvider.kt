@@ -85,11 +85,17 @@ class LogWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.btn_exercise, launch(base, 3, CoachEngine.ACTION_EXERCISE))
             views.setOnClickPendingIntent(R.id.btn_sleep, launch(base, 4, CoachEngine.ACTION_SLEEP))
             views.setOnClickPendingIntent(R.id.widget_root, launch(base, 5, null))
-            val water = Intent(base, WidgetActionReceiver::class.java).setAction(ACTION_ADD_WATER)
-            views.setOnClickPendingIntent(
-                R.id.btn_water,
-                PendingIntent.getBroadcast(base, 2, water, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
-            )
+            if (TodayStore(base).isBlocked()) {
+                // Trial or subscription ended: say so and send every tap to the app (paywall) instead of logging.
+                views.setTextViewText(R.id.widget_summary, res.getString(R.string.widget_locked))
+                views.setOnClickPendingIntent(R.id.btn_water, launch(base, 2, null))
+            } else {
+                val water = Intent(base, WidgetActionReceiver::class.java).setAction(ACTION_ADD_WATER)
+                views.setOnClickPendingIntent(
+                    R.id.btn_water,
+                    PendingIntent.getBroadcast(base, 2, water, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+                )
+            }
             return views
         }
 
@@ -113,6 +119,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
         if (intent.action != LogWidgetProvider.ACTION_ADD_WATER) return
         val app = context.applicationContext
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        if (TodayStore(app).isBlocked()) {
+            LogWidgetProvider.refresh(app)
+            return
+        }
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

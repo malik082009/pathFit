@@ -157,6 +157,7 @@ fun HomeScreen(
     val activity = LocalContext.current.findActivity()
     var confirmDelete by remember { mutableStateOf(false) }
     // Notification and widget taps land here once the Home screen is on screen.
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshEntitlement() }
     androidx.compose.runtime.LaunchedEffect(state.pendingAction) {
         if (state.pendingAction != null) vm.consumeLaunchAction()
     }
@@ -1487,13 +1488,16 @@ private fun ProfileBody(
         else -> "Over target"
     }
 
-    val entitlement = state.entitlement.lowercase(Locale.US)
-    val showTrialBanner = entitlement in setOf("trialing", "none", "")
-    val planLabel = when (entitlement) {
-        "trialing", "none", "" -> "Free Trial Active"
-        "active", "premium", "annual" -> "Membership Active"
-        else -> state.entitlement.replaceFirstChar { it.titlecase(Locale.US) }.ifBlank { "Plan" }
-    }
+    val access = remember(state.entitlementInfo) { vm.accessState() }
+    val showTrialBanner = access.access != com.grittech.pathfit.domain.SubscriptionRules.Access.Subscribed
+    val planLabel = stringResource(
+        when (access.access) {
+            com.grittech.pathfit.domain.SubscriptionRules.Access.Trial -> R.string.plan_trial
+            com.grittech.pathfit.domain.SubscriptionRules.Access.Subscribed -> R.string.plan_member
+            com.grittech.pathfit.domain.SubscriptionRules.Access.Blocked -> R.string.plan_expired
+        },
+    )
+    val planChip = access.trialDaysLeft?.let { stringResource(R.string.plan_days_left, it) }.orEmpty()
 
     var mealReminders by remember { mutableStateOf(true) }
     var hydrationPrompts by remember { mutableStateOf(true) }
@@ -1616,7 +1620,7 @@ private fun ProfileBody(
                     Icon(Icons.Filled.Star, contentDescription = null, tint = Amber, modifier = Modifier.size(16.dp))
                     Text("  $planLabel", color = Amber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text(
-                        state.entitlement.ifBlank { "none" }.replaceFirstChar { it.titlecase(Locale.US) },
+                        planChip.ifBlank { state.entitlement.ifBlank { "none" }.replaceFirstChar { it.titlecase(Locale.US) } },
                         color = Amber,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
@@ -1627,16 +1631,21 @@ private fun ProfileBody(
                     )
                 }
                 Text(
-                    "Full access to personalised targets, meal suggestions and insights.",
+                    stringResource(R.string.plan_full_access),
                     color = InkMuted,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                 )
                 if (showTrialBanner) {
                     PrimaryButton(
-                        label = "Upgrade to Annual Membership",
-                        onClick = { },
+                        label = stringResource(R.string.plan_upgrade),
+                        onClick = { vm.openPaywall() },
                         showArrow = true,
+                    )
+                } else {
+                    SecondaryButton(
+                        label = stringResource(R.string.paywall_manage),
+                        onClick = { vm.openPaywall() },
                     )
                 }
             }

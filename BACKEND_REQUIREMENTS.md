@@ -16,7 +16,7 @@
 | 2 | `userDeleteAccount` must also delete the new collections (section 8) | **P0** | Yes (Google Play account-deletion policy) |
 | 3 | `userRecipes` new fields accepted by rules (section 3) | **P0** | Yes (recipe save fails otherwise) |
 | 4 | Global countries in `profile/main` and meal suggestions (section 4) | **P0** for a global launch | Yes |
-| 5 | Subscription and trial entitlement (section 7) | **P0** | Yes |
+| 5 | 7-day trial + Google Play subscription: entitlement, `billingVerifyPurchase`, RTDN (section 7) | **P0** | Yes |
 | 6 | Dish `servingGrams` in catalogue and callables (section 5) | P1 | No (app has fallback) |
 | 7 | Multi-language dish names (section 6) | P1 | No |
 | 8 | `userExportData` extension (section 9) | P2 | No (app exports on-device now) |
@@ -227,34 +227,103 @@ The app is now available in English, Urdu, Arabic, Hindi, Bengali, Spanish and F
 
 ---
 
-## 7. P0: Subscription and free trial
+## 7. P0: Subscription and free trial (Google Play Billing)
 
-Product decision: **subscription based, free trial of 3 days or 7 days, then the user must subscribe.** The trial length is **still to be confirmed by the product owner**; implement it as a server-side config (Remote Config or a `config/billing` document), not hard-coded.
+**Decision:** subscription based. **7-day free trial, no card required, tracked by the backend.** After 7 days the user must subscribe through Google Play to keep logging.
 
-`userBootstrap` (and `onboardingComplete`, which currently sets trialing) must return a complete entitlement object:
+The app is already built for this (paywall, trial banner, locking of new logs). It needs the backend pieces below.
+
+### 7.1 Play Console setup (product owner / whoever owns the Play account)
+
+Create two **subscriptions** with these exact product ids (they are constants in the app):
+
+| Product id | Base plan | Price |
+|---|---|---|
+| `fitpath_premium_monthly` | 1 month, auto-renewing | your price |
+| `fitpath_premium_yearly` | 1 year, auto-renewing | your price (yearly should be cheaper than 12 x monthly; the app shows the saving automatically) |
+
+**Do not add a Google Play free-trial offer.** The 7-day trial is owned by the backend, so users never need a payment method up front. (If you prefer a Play-managed trial instead, tell us; the app only needs the `entitlement` shape below to stay the same.)
+
+### 7.2 Entitlement object (returned by `userBootstrap`, and by `billingVerifyPurchase`)
 
 ```json
 "entitlement": {
-  "subscriptionStatus": "none | trialing | active | grace | expired | canceled",
-  "trialStartedAt": "<ISO-8601>",
-  "trialEndsAt": "<ISO-8601>",
-  "currentPeriodEnd": "<ISO-8601 or null>",
+  "subscriptionStatus": "none | trialing | active | grace | canceled | expired",
+  "trialStartedAt": "2026-12-01T09:30:00.000Z",
+  "trialEndsAt":    "2026-12-08T09:30:00.000Z",
+  "currentPeriodEnd": "2027-01-01T09:30:00.000Z",
   "productId": "fitpath_premium_monthly",
-  "platform": "google_play",
   "autoRenewing": true
 }
 ```
 
-Needed:
+- Times may be ISO-8601 strings (preferred), epoch seconds/milliseconds, or Firestore `{seconds}` maps. The app accepts all of them.
+- `trialStartedAt` / `trialEndsAt` must be present while `subscriptionStatus` is `trialing`. The app shows "N days left" from `trialEndsAt` and locks new logging when it passes.
+- `canceled` means "cancelled but paid until `currentPeriodEnd`": the app keeps access until that date.
+- `grace` means payment failed but Google Play is retrying: full access continues.
+- `expired` or (`none` and trial over): the app shows the paywall and blocks **new** logs. Reading and exporting existing data always stay allowed.
 
-1. **Trial start** when onboarding completes (idempotent; a user can never get a second trial, even after reinstall; key it on `uid`, and ideally also on the Play purchase history).
-2. **Purchase verification callable** `billingVerifyPurchase({ purchaseToken, productId })`: verifies with the Google Play Developer API (`purchases.subscriptionsv2.get`), acknowledges the purchase, and writes the entitlement. Returns the new entitlement.
-3. **Real-time Developer Notifications (RTDN):** a Pub/Sub-triggered function that keeps entitlement in sync on renewal, cancellation, grace period, account hold and expiry.
-4. **Entitlement is server-owned:** client rules must be read-only for the entitlement document/fields.
-5. **Enforcement:** decide what happens when `subscriptionStatus` is `expired/none`. Recommended: keep reading and exporting existing data always allowed (user data is theirs), and block **new** logging and target refresh. Make the callables return a clear error `failed-precondition` with `reason: "SUBSCRIPTION_REQUIRED"` so the app can show the paywall.
-6. Expose the trial end date so the app can show "Trial ends in N days".
+### 7.3 Trial rules (server side)
 
-The app does **not** have a paywall or Play Billing integration yet; this backend work and the app work should be planned together.
+1. Start the trial **once**, when `onboardingComplete` succeeds the first time: `trialStartedAt = now`, `trialEndsAt = now + 7 days`, status `trialing`. Make this idempotent and keyed on `uid`. Store it in a server-owned document (for example `users/{uid}/entitlement/current`).
+2. Reinstalling or signing in again must **not** restart the trial.
+3. Make the length configurable (Remote Config or a `config/billing` document, default 7).
+4. When `trialEndsAt` passes without a purchase, `userBootstrap` must return `expired` (compute on read, or run a scheduled function that flips the status).
+5. Client rules must treat the entitlement document as **read-only**.
+
+### 7.4 New callable: `billingVerifyPurchase`
+
+Request from the app:
+
+```json
+{ "purchaseToken": "<Play purchase token>", "productId": "fitpath_premium_monthly", "packageName": "com.grittech.goalfit" }
+```
+
+Server steps:
+
+1. Call the Google Play Developer API `purchases.subscriptionsv2.get` with the token (service account with the "View financial data" and "Manage orders" permissions in Play Console).
+2. Check `packageName`, that `productId` is one of the two ids above, and that `subscriptionState` is active (or in grace period).
+3. Make sure the purchase belongs to this user: store `purchaseToken -> uid` (or use `obfuscatedExternalAccountId`) and reject a token already linked to a different uid.
+4. **Acknowledge** the purchase via `purchases.subscriptions.acknowledge` if `acknowledgementState` is not acknowledged. (The app also acknowledges as a safety net; doing it twice is harmless. Unacknowledged purchases are refunded by Google after 3 days.)
+5. Write the entitlement (`active`, `currentPeriodEnd` from `lineItems[].expiryTime`, `autoRenewing`, `productId`) and return the full `entitlement` object in the response, either as `{ "entitlement": {...} }` or as the object itself.
+6. On failure return a callable error with code `failed-precondition` (token invalid or not purchased) or `internal`; no stack traces in the message.
+
+### 7.5 Real-time Developer Notifications (RTDN)
+
+Create a Pub/Sub topic, connect it in Play Console (Monetization setup), and a function subscribed to it that keeps the entitlement in sync when the app is closed:
+
+| Notification | Action |
+|---|---|
+| `SUBSCRIPTION_PURCHASED`, `SUBSCRIPTION_RENEWED`, `SUBSCRIPTION_RECOVERED`, `SUBSCRIPTION_RESTARTED` | status `active`, update `currentPeriodEnd` |
+| `SUBSCRIPTION_IN_GRACE_PERIOD` | status `grace` |
+| `SUBSCRIPTION_CANCELED` | status `canceled` (access until `currentPeriodEnd`) |
+| `SUBSCRIPTION_ON_HOLD`, `SUBSCRIPTION_EXPIRED`, `SUBSCRIPTION_REVOKED` | status `expired` |
+
+Re-query `subscriptionsv2.get` for the authoritative state on every notification; do not trust the payload alone.
+
+### 7.6 Enforcement on the server
+
+The app locks new logging on the device, but the server must enforce too. When status is `expired` (or `none` with the trial over):
+
+- reject **creates** in `mealLogs`, `drinkLogs`, `exerciseLogs`, `sleepLogs`, `usualMeals`, `userRecipes` (a rules function that reads the entitlement document works well), and `targetsRefresh`;
+- keep **reads**, soft-deletes, `userExportData` and `userDeleteAccount` allowed;
+- return/raise a clear marker the app can map to the paywall (`reason: "SUBSCRIPTION_REQUIRED"` for callables).
+
+Offline note: the app lets a trial user log while offline and syncs later. A log created during the trial but synced after expiry should still be accepted. Compare the log's `loggedAt` with `trialEndsAt`/`currentPeriodEnd`, not the sync time.
+
+### 7.7 Account deletion
+
+`userDeleteAccount` must also remove the entitlement and purchase-link documents. Deleting the account does **not** cancel the Google Play subscription; the app tells users to cancel in Google Play.
+
+### 7.8 Test checklist
+
+- [ ] New user: onboarding completes, status `trialing`, `trialEndsAt = start + 7 days`.
+- [ ] Reinstall / re-login: trial dates unchanged.
+- [ ] After 7 days: `userBootstrap` returns `expired`; app shows the paywall; creates are rejected by the rules.
+- [ ] Buy monthly with a licence-tester account: `billingVerifyPurchase` returns `active`, purchase acknowledged.
+- [ ] Renewal, cancellation, grace period, hold and refund notifications move the status correctly.
+- [ ] A purchase token reused by a second uid is rejected.
+- [ ] "Restore purchases" on a reinstall returns the same entitlement.
 
 ---
 

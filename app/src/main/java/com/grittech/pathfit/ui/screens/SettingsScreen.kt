@@ -69,6 +69,14 @@ fun SettingsScreen(onBack: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canPost = Notifier.canPost(context) }
     val requestAccess = rememberNotificationAccess { canPost = Notifier.canPost(context) }
     var showLanguage by remember { mutableStateOf(false) }
+    val access = remember(state.entitlementInfo) { vm.accessState() }
+    val subscriptionLabel = stringResource(
+        when (access.access) {
+            com.grittech.pathfit.domain.SubscriptionRules.Access.Trial -> R.string.plan_trial
+            com.grittech.pathfit.domain.SubscriptionRules.Access.Subscribed -> R.string.plan_member
+            com.grittech.pathfit.domain.SubscriptionRules.Access.Blocked -> R.string.plan_expired
+        },
+    )
     var showDisclaimer by remember { mutableStateOf(false) }
 
     fun update(block: (AppSettings) -> AppSettings) = vm.updateSettings(block)
@@ -181,6 +189,11 @@ fun SettingsScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(22.dp))
         GroupTitle(stringResource(R.string.settings_widget))
         FieldCard { MutedText(stringResource(R.string.settings_widget_body)) }
+
+        // ── Subscription ──
+        Spacer(Modifier.height(22.dp))
+        GroupTitle(stringResource(R.string.settings_subscription))
+        NavLine(stringResource(R.string.settings_subscription), subscriptionLabel) { vm.openPaywall() }
 
         // ── Data & help ──
         Spacer(Modifier.height(22.dp))
