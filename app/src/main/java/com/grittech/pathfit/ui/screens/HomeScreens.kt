@@ -116,9 +116,12 @@ import com.grittech.pathfit.model.HomeTab
 import com.grittech.pathfit.model.MealEpisode
 import com.grittech.pathfit.model.PlateItem
 import com.grittech.pathfit.model.UsualMeal
+import com.grittech.pathfit.ui.components.DisclaimerNote
+import com.grittech.pathfit.ui.components.LegalCopy
 import com.grittech.pathfit.ui.components.PrimaryButton
 import com.grittech.pathfit.ui.components.PulseMark
 import com.grittech.pathfit.ui.components.SecondaryButton
+import com.grittech.pathfit.ui.components.SyncBanner
 import com.grittech.pathfit.ui.components.findActivity
 import com.grittech.pathfit.ui.components.rememberFitViewModel
 import com.grittech.pathfit.ui.theme.Amber
@@ -170,6 +173,7 @@ fun HomeScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
+        SyncBanner(offline = state.offline, pending = state.pendingSync)
         if (state.snackbar != null) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).background(CardRest).padding(12.dp),
@@ -703,7 +707,7 @@ private fun DiaryBody(onOpenQuickLog: (String) -> Unit) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Mint))
         Text("  ACTIVE LOGGING", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Metabolic Integrity v2.3",
+            "Timestamped logs",
             color = Mint,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -716,7 +720,7 @@ private fun DiaryBody(onOpenQuickLog: (String) -> Unit) {
     }
     Spacer(Modifier.height(10.dp))
     Text("Daily Diary & Log", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-    Text("Continuous glycemic & caloric balance", color = InkMuted, fontSize = 13.sp)
+    Text("Track meals, water and calories", color = InkMuted, fontSize = 13.sp)
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -768,7 +772,7 @@ private fun DiaryBody(onOpenQuickLog: (String) -> Unit) {
             .border(1.dp, Line, RoundedCornerShape(18.dp))
             .padding(14.dp),
     ) {
-        Text("Metabolic Target Intake", color = InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Daily calorie target", color = InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         if (calorieTarget == null) {
             Spacer(Modifier.height(8.dp))
             Text(state.targets?.blockReasons?.joinToString().ifNullOrBlank { "Fuel targets are not active yet." }, color = Ink)
@@ -911,7 +915,7 @@ private fun DiaryBody(onOpenQuickLog: (String) -> Unit) {
         ) {
             Icon(Icons.Filled.Lock, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp))
             Text(
-                "Clinical Protocol Active — Logs are locked to capture timestamp for clinical metabolic integrity.",
+                "Meals are timestamped when you log them.",
                 color = InkMuted,
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -1504,7 +1508,7 @@ private fun ProfileBody(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(Mint))
                     Text(
-                        "  CLINICAL BIOMETRICS ONLINE",
+                        "  YOUR PROFILE",
                         color = Mint,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1581,7 +1585,7 @@ private fun ProfileBody(
                     ) {
                         Icon(Icons.Filled.Favorite, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
                         Text(
-                            "  Metabolic Cohort: Active Monitoring",
+                            "  Tracking active",
                             color = InkMuted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1613,7 +1617,7 @@ private fun ProfileBody(
                     )
                 }
                 Text(
-                    "Complete access to continuous metabolic predictions and South Asian pairing engines.",
+                    "Full access to personalised targets, meal suggestions and insights.",
                     color = InkMuted,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
@@ -1702,9 +1706,9 @@ private fun ProfileBody(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Metabolic Insights & Statistics", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("Insights and Statistics", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Text(
-                        "Postprandial curves, adherence & fat breakdown",
+                        "Calories, macros and consistency over time",
                         color = InkMuted,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 2.dp),
@@ -1756,7 +1760,7 @@ private fun ProfileBody(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.ShowChart, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
-                Text("  Clinical Biometrics & Targets", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("  Body Stats and Targets", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Text(targets?.method ?: "Mifflin-St Jeor v1", color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
 
@@ -1904,7 +1908,7 @@ private fun ProfileBody(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Verified, contentDescription = null, tint = Cyan, modifier = Modifier.size(18.dp))
-                Text("  SafetyEngine™ Medical Guardrails", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("  Safety Limits", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Icon(Icons.Filled.Shield, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
             }
 
@@ -1927,7 +1931,7 @@ private fun ProfileBody(
                     Icon(Icons.Filled.HealthAndSafety, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Active Clinical Policy", color = InkMuted, fontSize = 10.sp)
+                        Text("Safety rules version", color = InkMuted, fontSize = 10.sp)
                         Text("Policy 2026-10-21.v2", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                     Row(
@@ -1938,11 +1942,11 @@ private fun ProfileBody(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(Mint))
-                        Text("  Verified Baseline", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text("  Active", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
-                Text("ACTIVE GUARDRAIL CONDITIONS", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
+                Text("YOUR HEALTH NOTES", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -1954,15 +1958,15 @@ private fun ProfileBody(
                     if (draft.conditionKeys.isEmpty()) {
                         ProfileGuardrailRow(
                             tint = Cyan,
-                            title = "South Asian Glycemic Protocol",
-                            body = "Calculates postprandial glucose curves with cultural carb pairing (dals, chapatis, biryani buffers).",
+                            title = "Regional food guidance",
+                            body = "Suggestions follow dishes and portions common in your region.",
                         )
                     } else {
                         draft.conditionKeys.forEach { key ->
                             ProfileGuardrailRow(
                                 tint = Amber,
                                 title = prettyConditionLabel(key),
-                                body = "Accounted for in SafetyEngine recommendations and meal pairing.",
+                                body = "Considered when suggesting meals.",
                             )
                         }
                     }
@@ -1977,7 +1981,7 @@ private fun ProfileBody(
                     }
                 }
                 if (exclusionChips.isNotEmpty()) {
-                    Text("ACTIVE FOOD EXCLUSIONS & CERTIFICATIONS", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
+                    Text("FOOD PREFERENCES", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         exclusionChips.forEach { (label, positive) ->
                             Row(
@@ -2001,7 +2005,7 @@ private fun ProfileBody(
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CloudDone, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp))
-                    Text("  Cache Verified", color = InkMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("  Saved on this device", color = InkMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Text("Server Sync ready", color = InkMuted, fontSize = 10.sp)
                 }
             }
@@ -2100,7 +2104,7 @@ private fun ProfileBody(
                     Icon(Icons.Filled.Bedtime, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Clinical Quiet Hours", color = InkMuted, fontSize = 10.sp)
+                        Text("Quiet hours", color = InkMuted, fontSize = 10.sp)
                         Text(
                             "22:00 to 07:00 (${draft.timezone.ifBlank { "Asia/Karachi" }})",
                             color = Ink,
@@ -2116,7 +2120,7 @@ private fun ProfileBody(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Settings, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
-                Text("  Clinical Tools & Settings", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("  Tools and Settings", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
             Column(
                 Modifier
@@ -2135,8 +2139,8 @@ private fun ProfileBody(
                 ProfileNavRow(
                     icon = Icons.Filled.Analytics,
                     tint = Mint,
-                    title = "Metabolic Insights & Stats",
-                    subtitle = "Clinical statistics & adherence rollups",
+                    title = "Insights and Stats",
+                    subtitle = "Trends and consistency",
                     onClick = onOpenStats,
                 )
             }
@@ -2173,8 +2177,8 @@ private fun ProfileBody(
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Export Medical & Diary Data", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("JSON / Clinical export", color = InkMuted, fontSize = 12.sp)
+                        Text("Export my data", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Download a JSON copy", color = InkMuted, fontSize = 12.sp)
                     }
                     Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = InkMuted)
                 }
@@ -2199,8 +2203,8 @@ private fun ProfileBody(
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Clinical Disclaimer & Terms", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("HIPAA/GDPR Compliance, v4.1 Disclosures", color = InkMuted, fontSize = 12.sp)
+                        Text("Disclaimer and Terms", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Estimates only, not medical advice", color = InkMuted, fontSize = 12.sp)
                     }
                     Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = InkMuted)
                 }
@@ -2261,10 +2265,10 @@ private fun ProfileBody(
         AlertDialog(
             onDismissRequest = { showDisclaimer = false },
             confirmButton = { TextButton(onClick = { showDisclaimer = false }) { Text("Got it") } },
-            title = { Text("Clinical Disclaimer") },
+            title = { Text("Disclaimer") },
             text = {
                 Text(
-                    "FitPath provides informational metabolic guidance and is not a substitute for professional medical advice, diagnosis, or treatment. Always consult a qualified clinician before changing diet, medication, or activity plans.",
+                    listOf(LegalCopy.FULL, LegalCopy.ALLERGEN, LegalCopy.TARGETS).joinToString("\n\n"),
                 )
             },
         )
@@ -2276,7 +2280,7 @@ private fun ProfileBody(
             confirmButton = {
                 TextButton(onClick = { showSettings = false }) { Text("Close") }
             },
-            title = { Text("Clinical Tools & Settings") },
+            title = { Text("Tools and Settings") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ProfileNavRow(
@@ -2292,8 +2296,8 @@ private fun ProfileBody(
                     ProfileNavRow(
                         icon = Icons.Filled.Analytics,
                         tint = Mint,
-                        title = "Metabolic Insights & Stats",
-                        subtitle = "Open clinical statistics",
+                        title = "Insights and Stats",
+                        subtitle = "Open insights",
                         onClick = {
                             showSettings = false
                             onOpenStats()
@@ -2401,18 +2405,18 @@ private fun prettyConditionLabel(key: String): String =
         }
 
 private fun allergenChipLabel(flag: String): Pair<String, Boolean>? = when (flag.lowercase(Locale.US)) {
-    "gluten" -> "Gluten-Free" to true
-    "seafood" -> "No Shellfish" to false
-    "lactose" -> "Lactose-Free" to true
-    "nuts" -> "Nut-Free" to true
-    "eggs" -> "Egg-Free" to true
-    "soy" -> "Soy-Free" to true
+    "gluten" -> "Avoiding gluten" to true
+    "seafood" -> "Avoiding seafood" to false
+    "lactose" -> "Avoiding lactose" to true
+    "nuts" -> "Avoiding nuts" to true
+    "eggs" -> "Avoiding eggs" to true
+    "soy" -> "Avoiding soy" to true
     "none", "" -> null
     else -> flag.replaceFirstChar { it.titlecase(Locale.US) } to true
 }
 
 private fun dietChipLabel(type: String): String? = when (type.lowercase(Locale.US)) {
-    "halal" -> "Halal Certified"
+    "halal" -> "Halal"
     "vegetarian" -> "Vegetarian"
     "vegan" -> "Vegan"
     "non-vegetarian", "omnivore", "all" -> null

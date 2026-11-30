@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -100,7 +102,9 @@ import com.grittech.pathfit.domain.PlaceResolver
 import com.grittech.pathfit.domain.ProfileRules
 import com.grittech.pathfit.domain.WeightRules
 import com.grittech.pathfit.model.RegionOption
+import com.grittech.pathfit.ui.components.DisclaimerNote
 import com.grittech.pathfit.ui.components.FieldCard
+import com.grittech.pathfit.ui.components.LegalCopy
 import com.grittech.pathfit.ui.components.OnboardHeader
 import com.grittech.pathfit.ui.components.PrimaryButton
 import com.grittech.pathfit.ui.components.RoundStepButton
@@ -277,7 +281,7 @@ fun AboutScreen(onNext: () -> Unit) {
                 placeQuery = ""
             },
             onPick = { applyPlace(it, current = false) },
-            onUseTyped = { applyPlace(PlaceResolver.resolve(it), current = false) },
+            onUseTyped = { applyPlace(PlaceResolver.custom(it, browseCountry), current = false) },
             onDismiss = { pickPlace = false },
         )
     }
@@ -367,8 +371,14 @@ private fun PlacePickerDialog(
     onUseTyped: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var chooseCountry by remember { mutableStateOf(false) }
     val typed = query.trim()
-    val hits = if (typed.isNotBlank()) PlaceResolver.search(typed) else region?.let { PlaceResolver.citiesFor(it) }.orEmpty()
+    val catalog = PlaceResolver.hasRegionCatalog(country)
+    val hits = when {
+        !catalog -> emptyList()
+        typed.isNotBlank() -> PlaceResolver.search(typed).filter { it.countryCode == country }
+        else -> region?.let { PlaceResolver.citiesFor(it) }.orEmpty()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -378,6 +388,28 @@ private fun PlacePickerDialog(
         title = { Text("Choose location") },
         text = {
             Column {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CardRest)
+                        .border(1.dp, Line, RoundedCornerShape(12.dp))
+                        .clickable { chooseCountry = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Country", color = InkMuted, fontSize = 12.sp)
+                    Text(
+                        PlaceResolver.countryName(country),
+                        color = Ink,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.height(10.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = onQuery,
@@ -391,45 +423,115 @@ private fun PlacePickerDialog(
                         .border(1.dp, Line, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("Search city…", color = InkMuted)
+                        if (query.isEmpty()) Text(if (catalog) "Search city or area" else "Type your city or area", color = InkMuted)
                         inner()
                     },
                 )
                 Spacer(Modifier.height(12.dp))
-                Text("Country", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlaceResolver.countries().forEach { node ->
-                        ChoiceChip(node.name, node.code == country) { onCountry(node.code) }
+                if (catalog) {
+                    Text("Region", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlaceResolver.regionsFor(country).forEach { node ->
+                            ChoiceChip(node.name, node.key == region) { onRegion(node.key) }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("City", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Column(Modifier.height(170.dp).verticalScroll(rememberScrollState())) {
+                        hits.forEach { option ->
+                            Text(
+                                option.label,
+                                color = if (option.label == selectedLabel) Mint else Ink,
+                                modifier = Modifier.fillMaxWidth().clickable { onPick(option) }.padding(vertical = 12.dp),
+                            )
+                        }
+                        if (hits.isEmpty()) {
+                            Text(
+                                if (typed.isNotBlank()) "Not in the list? Tap “Use” to continue with what you typed."
+                                else "Select a region to see cities.",
+                                color = InkMuted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(vertical = 12.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        "Enter your city or area, then tap “Use”. You can also continue with just your country.",
+                        color = InkMuted,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    ChoiceChip("Use ${PlaceResolver.countryName(country)} only", false) {
+                        onPick(RegionOption(PlaceResolver.countryName(country), country, null))
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text("Region", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlaceResolver.regionsFor(country).forEach { node ->
-                        ChoiceChip(node.name, node.key == region) { onRegion(node.key) }
+            }
+        },
+    )
+    if (chooseCountry) {
+        CountryListDialog(
+            selected = country,
+            onSelect = {
+                chooseCountry = false
+                onCountry(it)
+            },
+            onDismiss = { chooseCountry = false },
+        )
+    }
+}
+
+@Composable
+private fun CountryListDialog(selected: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    var search by remember { mutableStateOf("") }
+    val countries = PlaceResolver.searchCountries(search)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        title = { Text("Select country") },
+        text = {
+            Column {
+                BasicTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Ink, fontSize = 16.sp),
+                    cursorBrush = SolidColor(Mint),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CardRest)
+                        .border(1.dp, Line, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        if (search.isEmpty()) Text("Search countries", color = InkMuted)
+                        inner()
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.height(320.dp)) {
+                    items(countries, key = { it.code }) { node ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onSelect(node.code) }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                node.name,
+                                color = if (node.code == selected) Mint else Ink,
+                                fontWeight = if (node.code == selected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (node.code == selected) {
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("City", color = InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Column(Modifier.height(180.dp).verticalScroll(rememberScrollState())) {
-                    hits.forEach { option ->
-                        Text(
-                            option.label,
-                            color = if (option.label == selectedLabel) Mint else Ink,
-                            modifier = Modifier.fillMaxWidth().clickable { onPick(option) }.padding(vertical = 12.dp),
-                        )
-                    }
-                    if (hits.isEmpty()) {
-                        Text(
-                            if (typed.isNotBlank()) "No match. Tap “Use” to continue with what you typed."
-                            else "Select a region to see cities.",
-                            color = InkMuted,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(vertical = 12.dp),
-                        )
+                    if (countries.isEmpty()) {
+                        item { Text("No country found.", color = InkMuted, modifier = Modifier.padding(vertical = 12.dp)) }
                     }
                 }
             }
@@ -775,6 +877,7 @@ fun WeightScreen(onNext: () -> Unit, onBack: () -> Unit) {
     val vm = rememberFitViewModel()
     val draft = vm.state.collectAsStateWithLifecycle().value.draft
     val tracksTarget = draft.goal == "lose" || draft.goal == "build_muscle"
+    val lb = draft.weightUnit == "lb"
     var confirm by remember { mutableStateOf(false) }
 
     // Start the goal on the correct side of the current weight when the user switched goals.
@@ -810,12 +913,24 @@ fun WeightScreen(onNext: () -> Unit, onBack: () -> Unit) {
             if (tracksTarget) "Where you are now and where you want to be." else "Your current weight.",
             onBack,
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Weight unit", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            SegmentedToggle(
+                options = listOf("kg", "lb"),
+                selectedIndex = if (lb) 1 else 0,
+                onSelect = { index -> vm.editDraft { it.copy(weightUnit = if (index == 0) "kg" else "lb") } },
+                modifier = Modifier.width(112.dp),
+                height = 36.dp,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
 
         WeightEditor(
             label = "Current weight",
             value = draft.weightKg,
-            caption = "${ProfileRules.kgToLb(draft.weightKg)} lb",
+            caption = if (lb) "${fmt1(draft.weightKg)} kg" else "${ProfileRules.kgToLb(draft.weightKg)} lb",
+            lb = lb,
             accent = Ink,
             icon = null,
             onChange = { kg -> vm.editDraft { it.copy(weightKg = kg) } },
@@ -825,7 +940,8 @@ fun WeightScreen(onNext: () -> Unit, onBack: () -> Unit) {
             WeightEditor(
                 label = "Goal weight",
                 value = draft.targetWeightKg,
-                caption = deltaCaption(check.deltaKg),
+                caption = deltaCaption(check.deltaKg, lb),
+                lb = lb,
                 accent = Mint,
                 icon = Icons.Filled.Flag,
                 highlight = true,
@@ -833,7 +949,7 @@ fun WeightScreen(onNext: () -> Unit, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Healthy range for your height: ${healthy.start.roundToInt()}–${healthy.endInclusive.roundToInt()} kg",
+                "Healthy range for your height: ${toDisplay(healthy.start, lb).roundToInt()}–${toDisplay(healthy.endInclusive, lb).roundToInt()} ${unitName(lb)}",
                 color = InkMuted,
                 fontSize = 12.sp,
             )
@@ -855,9 +971,9 @@ fun WeightScreen(onNext: () -> Unit, onBack: () -> Unit) {
             title = { Text("Is this goal right?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SummaryRow("Current", "${fmt1(draft.weightKg)} kg")
-                    SummaryRow("Goal", "${fmt1(draft.targetWeightKg)} kg", Mint)
-                    SummaryRow("Change", "${if (check.deltaKg < 0) "−" else "+"}${fmt1(abs(check.deltaKg))} kg")
+                    SummaryRow("Current", "${fmt1(toDisplay(draft.weightKg, lb))} ${unitName(lb)}")
+                    SummaryRow("Goal", "${fmt1(toDisplay(draft.targetWeightKg, lb))} ${unitName(lb)}", Mint)
+                    SummaryRow("Change", "${if (check.deltaKg < 0) "−" else "+"}${fmt1(toDisplay(abs(check.deltaKg), lb))} ${unitName(lb)}")
                     check.weeks?.let { SummaryRow("Estimated time", "~$it weeks") }
                     if (bmi != null) SummaryRow("Goal BMI", "${fmt1(bmi)} · ${WeightRules.bmiCategory(bmi)}")
                     check.warning?.let {
@@ -893,8 +1009,16 @@ private fun WeightEditor(
     accent: Color,
     icon: ImageVector?,
     onChange: (Double) -> Unit,
+    lb: Boolean,
     highlight: Boolean = false,
 ) {
+    // [value] and [onChange] are always kg; the editor shows and steps in the chosen unit.
+    val shown = toDisplay(value, lb)
+    val step = if (lb) 1.0 else 0.5
+    fun commit(display: Double) {
+        val kg = fromDisplay(display, lb).coerceIn(WeightRules.MIN_KG, WeightRules.MAX_KG)
+        onChange(if (lb) (kg * 100).roundToInt() / 100.0 else roundHalf(kg))
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -909,29 +1033,37 @@ private fun WeightEditor(
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundStepButton(plus = false, onClick = { onChange(roundHalf((value - 0.5).coerceIn(WeightRules.MIN_KG, WeightRules.MAX_KG))) })
+            RoundStepButton(plus = false, onClick = { commit(shown - step) })
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(fmt1(value), color = accent, fontSize = 40.sp, fontWeight = FontWeight.Bold, lineHeight = 44.sp)
-                    Text(" kg", color = InkMuted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 7.dp))
+                    Text(fmt1(shown), color = accent, fontSize = 40.sp, fontWeight = FontWeight.Bold, lineHeight = 44.sp)
+                    Text(" ${unitName(lb)}", color = InkMuted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 7.dp))
                 }
                 Text(caption, color = if (highlight) Mint else InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
-            RoundStepButton(plus = true, onClick = { onChange(roundHalf((value + 0.5).coerceIn(WeightRules.MIN_KG, WeightRules.MAX_KG))) })
+            RoundStepButton(plus = true, onClick = { commit(shown + step) })
         }
         Slider(
-            value = value.toFloat(),
-            onValueChange = { onChange(roundHalf(it.toDouble())) },
-            valueRange = 30f..200f,
+            value = shown.toFloat().coerceIn(toDisplay(WeightRules.MIN_KG, lb).toFloat(), toDisplay(200.0, lb).toFloat()),
+            onValueChange = { commit(it.toDouble()) },
+            valueRange = toDisplay(WeightRules.MIN_KG, lb).toFloat()..toDisplay(200.0, lb).toFloat(),
             colors = mintSlider(),
         )
     }
 }
 
-private fun deltaCaption(delta: Double): String = when {
+private const val LB_PER_KG = 2.20462
+
+private fun toDisplay(kg: Double, lb: Boolean): Double = if (lb) kg * LB_PER_KG else kg
+
+private fun fromDisplay(value: Double, lb: Boolean): Double = if (lb) value / LB_PER_KG else value
+
+private fun unitName(lb: Boolean): String = if (lb) "lb" else "kg"
+
+private fun deltaCaption(delta: Double, lb: Boolean): String = when {
     abs(delta) < 0.05 -> "Same as current"
-    delta < 0 -> "${fmt1(abs(delta))} kg to lose"
-    else -> "${fmt1(delta)} kg to gain"
+    delta < 0 -> "${fmt1(toDisplay(abs(delta), lb))} ${unitName(lb)} to lose"
+    else -> "${fmt1(toDisplay(delta, lb))} ${unitName(lb)} to gain"
 }
 
 // ───────────────────────────── Step 5 · Pace ─────────────────────────────
@@ -940,7 +1072,7 @@ private fun deltaCaption(delta: Double): String = when {
 fun PaceScreen(onNext: () -> Unit, onBack: () -> Unit) {
     val vm = rememberFitViewModel()
     val draft = vm.state.collectAsStateWithLifecycle().value.draft
-    var useLbs by remember { mutableStateOf(false) }
+    var useLbs by remember { mutableStateOf(draft.weightUnit == "lb") }
     val surplus = draft.goal == "build_muscle"
     val pinned = draft.goal == "maintain" || draft.goal == "eat_healthier"
     val snaps = PaceLogic.snapsFor(draft.goal)
@@ -1011,7 +1143,7 @@ fun PaceScreen(onNext: () -> Unit, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.DateRange, contentDescription = null, tint = Cyan, modifier = Modifier.size(14.dp))
                     Text(
-                        "  Goal in ~$weeks weeks (${fmt1(draft.targetWeightKg)} kg)",
+                        "  Goal in ~$weeks weeks (${fmt1(toDisplay(draft.targetWeightKg, useLbs))} ${unitName(useLbs)})",
                         color = Cyan,
                         fontSize = 12.sp,
                     )
@@ -1048,7 +1180,7 @@ fun PaceScreen(onNext: () -> Unit, onBack: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         SectionLabel(
             "Daily targets",
-            info = "Hitting your step target keeps your resting metabolism (BMR) steady, so you lose fat rather than muscle and avoid adaptive slowdown.",
+            info = "Regular walking supports your daily calorie burn and helps you keep muscle while losing weight.",
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TargetTile(
@@ -1265,6 +1397,8 @@ fun DietScreen(onBack: () -> Unit) {
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
+        DisclaimerNote(text = LegalCopy.ALLERGEN + " " + LegalCopy.SHORT)
     }
 }
 

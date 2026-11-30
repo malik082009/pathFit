@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grittech.pathfit.data.FriendlyErrors
+import com.grittech.pathfit.ui.components.DisclaimerNote
+import com.grittech.pathfit.ui.components.LegalCopy
 import com.grittech.pathfit.ui.components.findActivity
 import com.grittech.pathfit.ui.components.rememberFitViewModel
 import com.grittech.pathfit.ui.theme.Canvas
@@ -223,7 +225,7 @@ fun SplashScreen() {
                 Text("FitPath", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Metabolic Health, Made Effortless",
+                    "Healthy Eating, Made Effortless",
                     color = Mint,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
@@ -231,7 +233,7 @@ fun SplashScreen() {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Intuitive nutrition and honest metabolic tracking designed for your biology.",
+                    "Simple nutrition tracking with honest calorie estimates.",
                     color = InkMuted,
                     textAlign = TextAlign.Center,
                     fontSize = 12.sp,
@@ -278,7 +280,7 @@ fun SplashScreen() {
             Spacer(Modifier.weight(1f))
 
             Text(
-                "ENDOCRINE-INFORMED & SECURE",
+                "PRIVATE AND SECURE",
                 color = InkDim,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -351,7 +353,7 @@ fun SignInScreen() {
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "Sign in to unlock personalized metabolic baselines, honest food tracking, and mindful nutrition guidance.",
+            "Sign in for personalised calorie targets, honest food tracking and mindful nutrition guidance.",
             color = InkMuted,
             textAlign = TextAlign.Center,
             fontSize = 13.sp,
@@ -385,7 +387,7 @@ fun SignInScreen() {
             Spacer(Modifier.height(16.dp))
             WhyRow(Icons.Filled.Restaurant, "Honest Calorie Ranges", "Realistic regional estimates for salans, rotis & daily staples.")
             Spacer(Modifier.height(16.dp))
-            WhyRow(Icons.Filled.Shield, "Smart Guardrails", "Safe metabolic baselines and tailored daily nutrition targets.")
+            WhyRow(Icons.Filled.Shield, "Smart Guardrails", "Safe calorie limits and tailored daily nutrition targets.")
         }
 
         Spacer(Modifier.height(24.dp))
@@ -456,6 +458,8 @@ fun SignInScreen() {
                 modifier = Modifier.clickable { showTerms = true },
             )
         }
+        Spacer(Modifier.height(16.dp))
+        DisclaimerNote(Modifier.padding(horizontal = 8.dp), text = LegalCopy.SHORT + " Talk to a doctor or dietitian before changing your diet.")
     }
 
     if (showTerms) {
@@ -464,7 +468,10 @@ fun SignInScreen() {
             confirmButton = { TextButton(onClick = { showTerms = false }) { Text("Close") } },
             title = { Text("Terms & privacy") },
             text = {
-                Text("FitPath uses your Google account only to keep your profile, meals, and targets on your uid. Nutrition figures are estimates, not a medical diagnosis.")
+                Text(
+                    "FitPath uses your Google account only to keep your profile, meals and targets saved to your account. " +
+                        LegalCopy.FULL,
+                )
             },
         )
     }

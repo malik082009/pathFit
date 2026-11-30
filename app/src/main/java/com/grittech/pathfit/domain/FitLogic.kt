@@ -69,16 +69,46 @@ object PlaceResolver {
         "gb-london" to "London",
     )
 
-    fun countryName(code: String): String = countryNames[code.uppercase()] ?: code.uppercase()
+    /** Every ISO country, English names, sorted. Regional food catalogs exist only for [hasRegionCatalog]. */
+    private val isoCountries: List<CountryNode> by lazy {
+        Locale.getISOCountries().mapNotNull { code ->
+            val name = Locale("", code).getDisplayCountry(Locale.ENGLISH)
+            if (name.isBlank() || name.equals(code, ignoreCase = true)) null else CountryNode(code, name)
+        }.sortedBy { it.name }
+    }
+
+    fun countryName(code: String): String {
+        val upper = code.uppercase()
+        return countryNames[upper]
+            ?: Locale("", upper).getDisplayCountry(Locale.ENGLISH).takeIf { it.isNotBlank() }
+            ?: upper
+    }
 
     fun regionName(key: String?): String? = migrateRegionKey(key)?.let { regionNames[it] }
 
-    /** Supported country for a device locale code, or null when we have no catalog for it. */
+    /** A valid ISO country for a device locale code, or null. */
     fun supportedCountry(code: String?): String? =
-        code?.trim()?.uppercase()?.takeIf { it in countryNames }
+        code?.trim()?.uppercase()?.takeIf { c -> isoCountries.any { it.code == c } }
 
-    fun countries(): List<CountryNode> = countryNames.map { (code, name) -> CountryNode(code, name) }
-        .sortedBy { it.name }
+    /** True when we have city-level regional data for this country. */
+    fun hasRegionCatalog(countryCode: String): Boolean = regionsFor(countryCode).isNotEmpty()
+
+    /** All countries for the picker. */
+    fun countries(): List<CountryNode> = isoCountries
+
+    fun searchCountries(query: String): List<CountryNode> {
+        val q = query.trim().lowercase()
+        if (q.isBlank()) return isoCountries
+        return isoCountries.filter { it.name.lowercase().contains(q) || it.code.lowercase() == q }
+    }
+
+    /** Free-text place in any country: keeps the typed city, sets regionKey only if we can map it. */
+    fun custom(city: String, countryCode: String): RegionOption {
+        val resolved = resolve(city, countryCode)
+        val label = city.trim().ifBlank { countryName(countryCode) }
+        val full = if (resolved.regionKey != null || label.contains(",")) label else "$label, ${countryName(countryCode)}"
+        return resolved.copy(label = full, countryCode = countryCode.uppercase())
+    }
 
     fun regionsFor(countryCode: String): List<RegionNode> = options
         .asSequence()
@@ -405,11 +435,11 @@ object PreviewLogic {
         val paceText = pace?.let { String.format(Locale.US, "%.1f", it) }
         val fragment = when (goal) {
             "lose" -> if (paceText != null) "$paceText kg/week steady fat loss" else "steady fat loss"
-            "build_muscle" -> if (paceText != null) "$paceText kg/week lean hypertrophy" else "lean hypertrophy"
+            "build_muscle" -> if (paceText != null) "$paceText kg/week lean muscle gain" else "lean muscle gain"
             "gain" -> if (paceText != null) "$paceText kg/week lean gain" else "lean gain"
             "maintain" -> "weight maintenance"
             "eat_healthier" -> "healthier eating"
-            else -> "your metabolic baseline"
+            else -> "your daily needs"
         }
         return "Target intake for $fragment"
     }
@@ -759,7 +789,7 @@ object ProfileRules {
         val ratio = eaten.toDouble() / target.toDouble()
         return when {
             ratio <= 1.05 && (ratio >= 0.45 || hour < 17) ->
-                "In Range" to "Glycemic trajectory: Stable • South Asian model"
+                "In Range" to "On track for today"
             ratio <= 1.05 ->
                 "Below" to "Intake is still light for the day. A planned meal can close the gap."
             ratio <= 1.15 ->
@@ -772,8 +802,8 @@ object ProfileRules {
     fun softTip(kcal: Int, proteinG: Double, carbsG: Double): String = when {
         proteinG >= 30 -> "High Protein"
         carbsG >= 60 -> "Carb Dense"
-        kcal in 1..250 -> "Low Impact"
-        else -> "Glycemic Steady"
+        kcal in 1..250 -> "Light"
+        else -> "Balanced"
     }
 
     fun strategyCopy(draft: OnboardingDraft): Pair<String, String> {
@@ -783,11 +813,11 @@ object ProfileRules {
             draft.goal == "build_muscle" || rising ->
                 "Lean Gain Buffer" to "A gradual target leaves room for protein and training recovery."
             draft.goal == "maintain" || draft.goal == "eat_healthier" ->
-                "Steady Metabolic Care" to "Holding weight keeps the focus on meal quality and daily rhythm."
+                "Steady Maintenance" to "Holding weight keeps the focus on meal quality and daily rhythm."
             dropping ->
-                "Gentle Glycemic Preservation" to "Gradual target retains resting metabolic rate without hunger spikes."
+                "Gentle Pace" to "A gradual target is easier to sustain."
             else ->
-                "Steady Metabolic Care" to "Your target sits close to today's weight."
+                "Steady Maintenance" to "Your target sits close to today's weight."
         }
     }
 }
@@ -1051,7 +1081,7 @@ object LocalCatalog {
         IngredientHit("ing-chicken-breast", "Chicken Breast", "Raw, boneless & skinless cuts", "protein", 120.0, 25.0, 0.0, 1.8),
         IngredientHit("ing-spinach", "Fresh Spinach / Palak", "Rich in iron & folate", "veg", 23.0, 2.9, 3.6, 0.4),
         IngredientHit("ing-dahi", "Greek Yogurt / Plain Dahi", "10g protein per 100g", "dairy", 59.0, 10.0, 3.6, 0.4),
-        IngredientHit("ing-tomato-onion", "Tomato & Onion Base", "Low glycemic", "veg", 45.0, 1.5, 8.0, 0.4),
+        IngredientHit("ing-tomato-onion", "Tomato & Onion Base", "Everyday base", "veg", 45.0, 1.5, 8.0, 0.4),
         IngredientHit("ing-ghee", "Olive Oil / Desi Ghee", "Pure lipid", "fat", 884.0, 0.0, 0.0, 100.0),
         IngredientHit("ing-egg", "Whole Egg", "Farm anda", "dairy", 143.0, 13.0, 1.1, 10.0),
         IngredientHit("ing-ginger", "Ginger-Garlic & Spices", "Aromatic base", "spice", 40.0, 1.0, 8.0, 0.5),

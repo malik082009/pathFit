@@ -3,6 +3,7 @@ package com.grittech.pathfit.data
 import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.credentials.CredentialManager
@@ -47,8 +48,15 @@ import com.grittech.pathfit.model.RecipeLine
 import com.grittech.pathfit.model.Targets
 import com.grittech.pathfit.model.UsualItem
 import com.grittech.pathfit.model.UsualMeal
+import com.google.android.gms.tasks.Task
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 sealed interface Outcome<out T> {
@@ -65,8 +73,56 @@ class FitPathRepository(context: Context) {
     val drafts = DraftStore(appContext)
     val session = SessionPrefs(appContext)
 
+    private val _online = MutableStateFlow(true)
+
+    /** Live connectivity; drives the offline banner. */
+    val online: StateFlow<Boolean> = _online.asStateFlow()
+
+    private val pendingByListener = ConcurrentHashMap<String, Int>()
+    private val _pendingWrites = MutableStateFlow(0)
+
+    /** Changes saved on this device that the server has not confirmed yet. */
+    val pendingWrites: StateFlow<Int> = _pendingWrites.asStateFlow()
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { _online.value = true }
+        override fun onLost(network: Network) { _online.value = isOnline() }
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            _online.value = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+    }
+
     init {
         Log.d(TAG, "Firebase init: functionsRegion=$functionsRegion firestoreDefault=true online=${isOnline()}")
+        _online.value = isOnline()
+        runCatching {
+            appContext.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback)
+        }
+    }
+
+    fun close() {
+        runCatching { appContext.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
+    }
+
+    private fun trackPending(key: String, snapshot: QuerySnapshot?) {
+        val count = snapshot?.documents?.count { it.metadata.hasPendingWrites() } ?: 0
+        pendingByListener[key] = count
+        _pendingWrites.value = pendingByListener.values.sum()
+    }
+
+    /**
+     * Firestore applies writes to its local cache immediately and queues them durably, so the UI
+     * must not wait on the network. While online we wait briefly so server-side rejections still
+     * surface; offline (or on a slow link) the write stays queued and syncs on reconnect.
+     */
+    private suspend fun Task<Void>.settle() {
+        addOnFailureListener { Log.w(TAG, "queued write rejected by server: ${it.message}") }
+        if (!isOnline()) return
+        try {
+            withTimeout(WRITE_CONFIRM_TIMEOUT_MS) { await() }
+        } catch (_: TimeoutCancellationException) {
+            Log.d(TAG, "write not confirmed in ${WRITE_CONFIRM_TIMEOUT_MS}ms; left queued")
+        }
     }
 
     fun currentUid(): String? = auth.currentUser?.uid
@@ -187,6 +243,7 @@ class FitPathRepository(context: Context) {
         db.collection("users").document(uid).collection("usualMeals")
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                 logQuerySnapshot("usualMeals", snapshot, error)
+                trackPending("usuals", snapshot)
                 val meals = snapshot?.documents?.mapNotNull { doc ->
                     Log.d(TAG, "usualMeal id=${doc.id} data=${doc.data}")
                     parseUsual(doc.id, doc.data ?: return@mapNotNull null)
@@ -200,6 +257,7 @@ class FitPathRepository(context: Context) {
             .whereEqualTo("dayKey", dayKey)
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                 logQuerySnapshot("mealLogs dayKey=$dayKey", snapshot, error)
+                trackPending("logs", snapshot)
                 val logs = snapshot?.documents?.mapNotNull { doc ->
                     Log.d(TAG, "mealLog id=${doc.id} data=${doc.data}")
                     parseLog(doc.id, doc.data ?: return@mapNotNull null)
@@ -213,6 +271,7 @@ class FitPathRepository(context: Context) {
             .whereEqualTo("dayKey", dayKey)
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                 logQuerySnapshot("drinkLogs dayKey=$dayKey", snapshot, error)
+                trackPending("drinks", snapshot)
                 val ml = snapshot?.documents?.sumOf { doc ->
                     Log.d(TAG, "drinkLog id=${doc.id} data=${doc.data}")
                     val data = doc.data ?: return@sumOf 0
@@ -297,7 +356,7 @@ class FitPathRepository(context: Context) {
                     card.toUsualMap(id),
                 )
             }
-            batch.commit().await()
+            batch.commit().settle()
             Outcome.Ok(cards.size)
         } catch (error: Exception) {
             Outcome.Err(error.fitMessage())
@@ -311,7 +370,7 @@ class FitPathRepository(context: Context) {
         return try {
             val id = UUID.randomUUID().toString()
             val ref = db.collection("users").document(uid).collection("usualMeals").document(id)
-            ref.set(plateToUsualMap(id, name, slot, items)).await()
+            ref.set(plateToUsualMap(id, name, slot, items)).settle()
             if (logToday) {
                 logUsual(id, dayKey)
             }
@@ -329,7 +388,7 @@ class FitPathRepository(context: Context) {
                     "pinned" to pinned,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),
-            ).await()
+            ).settle()
             Outcome.Ok(Unit)
         } catch (error: Exception) {
             Outcome.Err(error.fitMessage())
@@ -362,7 +421,7 @@ class FitPathRepository(context: Context) {
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),
-            ).await()
+            ).settle()
             Outcome.Ok(id)
         } catch (error: Exception) {
             Outcome.Err(error.fitMessage())
@@ -412,7 +471,7 @@ class FitPathRepository(context: Context) {
                 ),
             )
         }
-        batch.commit().await()
+        batch.commit().settle()
     }
 
     suspend fun addGlass(dayKey: String, timezone: String): Outcome<Unit> =
@@ -455,7 +514,7 @@ class FitPathRepository(context: Context) {
                             ),
                         )
                     }
-                    batch.commit().await()
+                    batch.commit().settle()
                 }
                 target < current -> {
                     val batch = db.batch()
@@ -470,7 +529,7 @@ class FitPathRepository(context: Context) {
                                 ),
                             )
                         }
-                    batch.commit().await()
+                    batch.commit().settle()
                 }
             }
             Outcome.Ok(Unit)
@@ -581,7 +640,7 @@ class FitPathRepository(context: Context) {
             )
             if (isNew) payload["createdAt"] = FieldValue.serverTimestamp()
             db.collection("users").document(uid).collection("userRecipes").document(id)
-                .set(payload, SetOptions.merge()).await()
+                .set(payload, SetOptions.merge()).settle()
             Outcome.Ok(id)
         } catch (error: Exception) {
             Outcome.Err(error.fitMessage())
@@ -689,7 +748,7 @@ class FitPathRepository(context: Context) {
                 ),
             )
         }
-        batch.commit().await()
+        batch.commit().settle()
         return Outcome.Ok(ids)
     }
 
@@ -1066,6 +1125,7 @@ class FitPathRepository(context: Context) {
 
     companion object {
         private const val TAG = "FitPathFirebase"
+        private const val WRITE_CONFIRM_TIMEOUT_MS = 8_000L
     }
 }
 

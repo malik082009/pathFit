@@ -78,5 +78,6 @@ private fun reverseGeocode(context: Context, location: Location): RegionOption? 
         .joinToString(", ")
         .ifBlank { address.getAddressLine(0).orEmpty() }
     if (label.isBlank()) return null
-    return PlaceResolver.resolve(label, address.countryCode)
+    val country = address.countryCode?.takeIf { it.isNotBlank() } ?: return null
+    return PlaceResolver.resolve(label, country)
 }

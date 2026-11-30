@@ -1,12 +1,15 @@
 package com.grittech.pathfit
 
 import com.grittech.pathfit.domain.PaceLogic
+import com.grittech.pathfit.domain.PlaceResolver
 import com.grittech.pathfit.domain.PortionMath
 import com.grittech.pathfit.domain.ProfileRules
 import com.grittech.pathfit.domain.WeightRules
 import com.grittech.pathfit.model.OnboardingDraft
 import com.grittech.pathfit.model.RecipeDraft
 import com.grittech.pathfit.model.RecipeLine
+import com.grittech.pathfit.ui.components.LegalCopy
+import com.grittech.pathfit.ui.components.SyncCopy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -99,6 +102,48 @@ class MealAndProfileLogicTest {
         assertNull(ProfileRules.formulaSex("other", ""))
         assertEquals("female", ProfileRules.formulaSex("other", "female"))
         assertEquals("male", ProfileRules.formulaSex("male", ""))
+    }
+
+    @Test
+    fun countriesCoverTheWorldNotJustFour() {
+        val all = PlaceResolver.countries()
+        assertTrue(all.size > 150)
+        assertEquals("United States", PlaceResolver.countryName("US"))
+        assertEquals("US", PlaceResolver.supportedCountry("us"))
+        assertNull(PlaceResolver.supportedCountry("ZZ"))
+        assertEquals("Pakistan", PlaceResolver.searchCountries("pakis").first().name)
+    }
+
+    @Test
+    fun regionCatalogOnlyForCountriesWeSeed() {
+        assertTrue(PlaceResolver.hasRegionCatalog("PK"))
+        assertFalse(PlaceResolver.hasRegionCatalog("US"))
+    }
+
+    @Test
+    fun customPlaceKeepsTypedCityAndCountry() {
+        val dubai = PlaceResolver.custom("Dubai", "AE")
+        assertEquals("AE", dubai.countryCode)
+        assertEquals("Dubai, United Arab Emirates", dubai.label)
+        assertNull(dubai.regionKey)
+        val lahore = PlaceResolver.custom("Lahore", "PK")
+        assertEquals("pk-punjab", lahore.regionKey)
+    }
+
+    @Test
+    fun syncBannerCopyCoversEveryState() {
+        assertNull(SyncCopy.message(offline = false, pending = 0))
+        assertTrue(SyncCopy.message(offline = true, pending = 0)!!.contains("offline", ignoreCase = true))
+        assertTrue(SyncCopy.message(offline = true, pending = 2)!!.contains("2 changes"))
+        assertEquals("Syncing 1 change…", SyncCopy.message(offline = false, pending = 1))
+    }
+
+    @Test
+    fun disclaimerNeverClaimsMedicalAdviceOrCertification() {
+        val all = listOf(LegalCopy.SHORT, LegalCopy.FULL, LegalCopy.ALLERGEN, LegalCopy.TARGETS).joinToString(" ")
+        assertTrue(all.contains("not medical advice", ignoreCase = true))
+        assertFalse(all.contains("HIPAA", ignoreCase = true))
+        assertFalse(all.contains("clinically", ignoreCase = true))
     }
 
     @Test

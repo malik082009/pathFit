@@ -164,7 +164,7 @@ fun StatsScreen(onBack: () -> Unit) {
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Metabolic Insights…",
+                        "Insights…",
                         color = Ink,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
@@ -172,7 +172,7 @@ fun StatsScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "CLINICAL STATISTICS",
+                        "STATISTICS",
                         color = Mint,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
@@ -240,7 +240,7 @@ fun StatsScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.ShowChart, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
                     Text(
-                        "  Metabolic Stability Index",
+                        "  Consistency Score",
                         color = Ink,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
@@ -353,13 +353,13 @@ fun StatsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 MacroRow("Lean Protein", rollup.meanProtein, state.targets?.proteinG, Cyan)
                 Spacer(Modifier.height(8.dp))
-                MacroRow("Complex Low-GI Carbs", rollup.meanCarbs, state.targets?.carbsG, Amber)
+                MacroRow("Carbs", rollup.meanCarbs, state.targets?.carbsG, Amber)
                 Spacer(Modifier.height(8.dp))
-                MacroRow("Essential Lipids", rollup.meanFat, state.targets?.fatG, Mint)
+                MacroRow("Fats", rollup.meanFat, state.targets?.fatG, Mint)
                 if (showSatiety) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "SOUTH ASIAN SATIETY FACTOR",
+                        "REGIONAL FOOD DATA",
                         color = Mint,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
@@ -415,14 +415,14 @@ fun StatsScreen(onBack: () -> Unit) {
             val tip = state.coachTip
             if (!tip.isNullOrBlank()) {
                 StatsCard {
-                    Text("Clinical note", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("Coach tip", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(tip, color = InkMuted, fontSize = 13.sp, lineHeight = 18.sp)
                 }
             }
 
             PrimaryButton(
-                if (state.busy) "Exporting…" else "Export Health Telemetry Report",
+                if (state.busy) "Exporting…" else "Export my data",
                 onClick = { vm.exportHealthData() },
                 enabled = !state.busy,
                 showArrow = false,

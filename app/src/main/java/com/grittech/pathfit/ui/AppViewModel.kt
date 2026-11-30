@@ -111,6 +111,8 @@ data class FitUiState(
     val coachTip: String? = null,
     val showBmrInfo: Boolean = false,
     val offline: Boolean = false,
+    /** Changes stored on this device and waiting for the server. */
+    val pendingSync: Int = 0,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -130,6 +132,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         repo.currentUid()?.let { attach(it, navigate = false) }
+        viewModelScope.launch { repo.online.collect { on -> _state.update { it.copy(offline = !on) } } }
+        viewModelScope.launch { repo.pendingWrites.collect { n -> _state.update { it.copy(pendingSync = n) } } }
     }
 
     fun clearError() = _state.update { it.copy(error = null, snackbar = null) }
@@ -337,7 +341,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 is Outcome.Err -> _state.update { it.copy(busy = false, error = result.message) }
                 is Outcome.Ok -> {
                     repo.session.forceOnboarding = false
-                    _state.update { it.copy(busy = false, snackbar = "Saved ${result.value} usuals") }
+                    _state.update { it.copy(busy = false, snackbar = logMessage("Saved ${result.value} usuals")) }
                     go(Routes.Home, clear = true)
                 }
             }
@@ -1063,6 +1067,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         clearListeners()
+        repo.close()
         super.onCleared()
     }
 

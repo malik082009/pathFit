@@ -31,6 +31,7 @@ class DraftStore(context: Context) {
         put("sexAtBirth", draft.sexAtBirth)
         put("heightCm", draft.heightCm)
         put("heightUnit", draft.heightUnit)
+        put("weightUnit", draft.weightUnit)
         put("weightKg", draft.weightKg)
         put("targetWeightKg", draft.targetWeightKg)
         put("activityLevel", draft.activityLevel)
@@ -57,6 +58,7 @@ class DraftStore(context: Context) {
         sexAtBirth = json.optString("sexAtBirth", ""),
         heightCm = json.optInt("heightCm", 178),
         heightUnit = json.optString("heightUnit", "cm"),
+        weightUnit = json.optString("weightUnit", "kg"),
         weightKg = json.optDouble("weightKg", 78.5),
         targetWeightKg = json.optDouble("targetWeightKg", 72.0),
         activityLevel = json.optString("activityLevel", "moderate"),

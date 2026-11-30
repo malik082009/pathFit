@@ -39,6 +39,15 @@ class MainActivity : ComponentActivity() {
             FitPathTheme {
                 val vm = rememberFitViewModel()
                 val nav = rememberNavController()
+                // After a restart the stack is cleared and a mid-flow step is the only entry,
+                // so Back must navigate to the previous step instead of popping nothing.
+                val stepBack: (String) -> Unit = { previous ->
+                    if (nav.previousBackStackEntry != null) {
+                        nav.popBackStack()
+                    } else {
+                        nav.navigate(previous) { popUpTo(nav.graph.id) { inclusive = true } }
+                    }
+                }
                 LaunchedEffect(vm) {
                     vm.nav.collect { command ->
                         when (command) {
@@ -58,29 +67,29 @@ class MainActivity : ComponentActivity() {
                     composable(Routes.Biometrics) {
                         BiometricsScreen(
                             onNext = { nav.navigate(Routes.Activity) },
-                            onBack = { nav.popBackStack() },
+                            onBack = { stepBack(Routes.About) },
                         )
                     }
                     composable(Routes.Activity) {
                         ActivityScreen(
                             onNext = { nav.navigate(Routes.Weight) },
-                            onBack = { nav.popBackStack() },
+                            onBack = { stepBack(Routes.Biometrics) },
                         )
                     }
                     composable(Routes.Weight) {
                         WeightScreen(
                             onNext = { nav.navigate(Routes.Pace) },
-                            onBack = { nav.popBackStack() },
+                            onBack = { stepBack(Routes.Activity) },
                         )
                     }
                     composable(Routes.Pace) {
                         PaceScreen(
                             onNext = { nav.navigate(Routes.Diet) },
-                            onBack = { nav.popBackStack() },
+                            onBack = { stepBack(Routes.Weight) },
                         )
                     }
-                    composable(Routes.Diet) { DietScreen(onBack = { nav.popBackStack() }) }
-                    composable(Routes.Preview) { PreviewScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.Diet) { DietScreen(onBack = { stepBack(Routes.Pace) }) }
+                    composable(Routes.Preview) { PreviewScreen(onBack = { stepBack(Routes.Diet) }) }
                     composable(Routes.Staples) { StaplesScreen(onBack = { nav.popBackStack() }) }
                     composable(Routes.BuildMeal) { BuildMealScreen(onBack = { nav.popBackStack() }) }
                     composable(Routes.Dishes) { DishPickerScreen(onBack = { nav.popBackStack() }) }

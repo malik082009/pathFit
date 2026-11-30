@@ -13,6 +13,8 @@ data class OnboardingDraft(
     val sexAtBirth: String = "",
     val heightCm: Int = 178,
     val heightUnit: String = "cm",
+    /** Display preference only; weights are always stored in kg. */
+    val weightUnit: String = "kg",
     val weightKg: Double = 78.5,
     val targetWeightKg: Double = 72.0,
     val activityLevel: String = "moderate",

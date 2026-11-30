@@ -48,6 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grittech.pathfit.domain.PaceLogic
 import com.grittech.pathfit.domain.PreviewLogic
 import com.grittech.pathfit.domain.formatCount
+import com.grittech.pathfit.ui.components.DisclaimerNote
+import com.grittech.pathfit.ui.components.LegalCopy
 import com.grittech.pathfit.ui.components.PrimaryButton
 import com.grittech.pathfit.ui.components.PulseMark
 import com.grittech.pathfit.ui.components.rememberFitViewModel
@@ -129,7 +131,7 @@ fun PreviewScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "Personalized metabolic baseline for your body and goals.",
+                    "Personalised calorie and macro targets for your goals.",
                     color = InkMuted,
                     textAlign = TextAlign.Center,
                     fontSize = 13.sp,
@@ -198,7 +200,7 @@ fun PreviewScreen(onBack: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Macro Distribution", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text("100% Calculated", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Estimated split", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)) {
@@ -220,14 +222,7 @@ fun PreviewScreen(onBack: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(Icons.Filled.Verified, contentDescription = null, tint = Mint, modifier = Modifier.size(14.dp))
-                        Text("  Calibrated for your metabolic profile", color = InkMuted, fontSize = 11.sp)
-                    }
+                    DisclaimerNote(Modifier.fillMaxWidth())
                 }
             }
         }
@@ -241,10 +236,10 @@ fun PreviewScreen(onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { vm.showBmr(false) },
             confirmButton = { TextButton(onClick = { vm.showBmr(false) }) { Text("Got it") } },
-            title = { Text("Clinical Metric Reference") },
+            title = { Text("About BMR") },
             text = {
                 Text(
-                    "Basal Metabolic Rate (BMR): The minimum calories your body requires to perform basic physiological functions (breathing, cell production, circulation) at complete rest. FitPath ensures your caloric floor never drops below this safety threshold.",
+                    "Basal Metabolic Rate (BMR): The minimum calories your body requires to perform basic physiological functions (breathing, cell production, circulation) at complete rest. FitPath keeps your daily target above a minimum safety floor.",
                 )
             },
         )

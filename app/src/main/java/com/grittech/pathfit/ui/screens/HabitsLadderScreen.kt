@@ -221,7 +221,7 @@ fun HabitsLadderScreen(
 
             Text("Habits Ladder & Journey", color = Ink, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp)
             Text(
-                "One foundational ritual at a time. Unlock daily resilience backed by clinical cadence.",
+                "One foundational ritual at a time. Build consistency with small, steady steps.",
                 color = InkMuted,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
@@ -408,7 +408,7 @@ fun HabitsLadderScreen(
                 title = "Mind & Symptom Check-In",
                 status = HabitStepStatus.Locked,
                 icon = Icons.Filled.EmojiEmotions,
-                body = "Record mood or symptoms for 3 days to complete this metabolic tier.",
+                body = "Record mood or symptoms for 3 days to complete this step.",
                 progressLabel = null,
                 progressPct = 0f,
                 lockedNote = "Step 4 required",
@@ -434,7 +434,7 @@ fun HabitsLadderScreen(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("FitPath Clinical Coach", color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text("FitPath Coach", color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         when {
                             !todayLogged -> "You're 1 logged meal away from stepping up today's ladder."
