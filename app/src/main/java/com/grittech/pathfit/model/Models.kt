@@ -285,3 +285,36 @@ data class MacroTotals(
 enum class HomeTab { Today, Diary, Usuals, Profile }
 
 enum class PickerMode { AddToPlate, LogOnce, AddToRecipe }
+
+data class ExerciseLog(
+    val id: String,
+    val dayKey: String,
+    val type: String,
+    val minutes: Int,
+    val kcal: Int,
+    val loggedAt: Long,
+    val note: String = "",
+    val deleted: Boolean = false,
+)
+
+data class SleepLog(
+    val id: String,
+    /** Day the sleep ended (wake-up day). */
+    val dayKey: String,
+    val bedtimeAt: Long,
+    val wakeAt: Long,
+    val hours: Double,
+    /** 1 (poor) to 5 (great); 0 when not rated. */
+    val quality: Int = 0,
+    val deleted: Boolean = false,
+)
+
+/** Everything logged across a date range, used for the history screen and data export. */
+data class HistoryData(
+    val startKey: String,
+    val endKey: String,
+    val meals: List<MealLog> = emptyList(),
+    val waterMlByDay: Map<String, Int> = emptyMap(),
+    val exercise: List<ExerciseLog> = emptyList(),
+    val sleep: List<SleepLog> = emptyList(),
+)

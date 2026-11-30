@@ -1135,5 +1135,7 @@ fun localizedName(map: Map<String, Any?>): String {
     val name = map["name"]
     if (name is String) return name
     val named = name.asStringKeyMap()
-    return named.fitString("en") ?: named.fitString("ur") ?: map.fitString("title") ?: "Meal"
+    // Prefer the app language, then English, then any other translation the catalogue has.
+    val lang = Locale.getDefault().language
+    return named.fitString(lang) ?: named.fitString("en") ?: named.fitString("ur") ?: map.fitString("title") ?: "Meal"
 }

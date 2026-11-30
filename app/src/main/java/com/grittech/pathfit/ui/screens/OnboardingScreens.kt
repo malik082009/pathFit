@@ -94,6 +94,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,6 +103,7 @@ import com.grittech.pathfit.domain.PlaceResolver
 import com.grittech.pathfit.domain.ProfileRules
 import com.grittech.pathfit.domain.WeightRules
 import com.grittech.pathfit.model.RegionOption
+import com.grittech.pathfit.R
 import com.grittech.pathfit.ui.components.DisclaimerNote
 import com.grittech.pathfit.ui.components.FieldCard
 import com.grittech.pathfit.ui.components.LegalCopy
@@ -1398,7 +1400,7 @@ fun DietScreen(onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        DisclaimerNote(text = LegalCopy.ALLERGEN + " " + LegalCopy.SHORT)
+        DisclaimerNote(text = stringResource(R.string.legal_allergen) + " " + stringResource(R.string.legal_short))
     }
 }
 

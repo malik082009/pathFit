@@ -10,8 +10,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.grittech.pathfit.R
 import com.grittech.pathfit.ui.theme.InkDim
 
 /** Single source of truth for health and safety wording (store-review sensitive). */
@@ -35,9 +37,10 @@ object LegalCopy {
 
 /** Small, unobtrusive disclaimer line for the bottom of data-heavy screens. */
 @Composable
-fun DisclaimerNote(modifier: Modifier = Modifier, text: String = LegalCopy.TARGETS + " " + LegalCopy.SHORT) {
+fun DisclaimerNote(modifier: Modifier = Modifier, text: String? = null) {
+    val shown = text ?: (stringResource(R.string.legal_targets) + " " + stringResource(R.string.legal_short))
     Row(modifier, verticalAlignment = Alignment.Top) {
         Icon(Icons.Outlined.Info, contentDescription = null, tint = InkDim, modifier = Modifier.size(14.dp).padding(top = 1.dp))
-        Text(text, color = InkDim, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(start = 6.dp))
+        Text(shown, color = InkDim, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(start = 6.dp))
     }
 }

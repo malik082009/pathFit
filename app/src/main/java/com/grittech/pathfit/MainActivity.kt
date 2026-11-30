@@ -4,6 +4,24 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.grittech.pathfit.data.LocaleHelper
+import com.grittech.pathfit.data.SettingsStore
+import com.grittech.pathfit.notify.LaunchActions
+import com.grittech.pathfit.ui.AppViewModel
+import com.grittech.pathfit.ui.screens.ExerciseScreen
+import com.grittech.pathfit.ui.screens.HelpScreen
+import com.grittech.pathfit.ui.screens.HistoryScreen
+import com.grittech.pathfit.ui.screens.SettingsScreen
+import com.grittech.pathfit.ui.screens.SleepScreen
+import com.grittech.pathfit.ui.theme.resolveDark
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -32,11 +50,35 @@ import com.grittech.pathfit.ui.screens.StatsScreen
 import com.grittech.pathfit.ui.theme.FitPathTheme
 
 class MainActivity : ComponentActivity() {
+    private val appViewModel: AppViewModel by viewModels()
+
+    /** Applies the language chosen in Settings to every string and layout direction. */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        appViewModel.handleLaunchAction(intent.getStringExtra(LaunchActions.EXTRA))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) {
+            appViewModel.handleLaunchAction(intent?.getStringExtra(LaunchActions.EXTRA))
+        }
         setContent {
-            FitPathTheme {
+            val settings by SettingsStore.get(this@MainActivity).flow.collectAsStateWithLifecycle()
+            val dark = resolveDark(settings.themeMode)
+            val view = LocalView.current
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+            FitPathTheme(settings.themeMode) {
                 val vm = rememberFitViewModel()
                 val nav = rememberNavController()
                 // After a restart the stack is cleared and a mid-flow step is the only entry,
@@ -111,6 +153,11 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable(Routes.Stats) { StatsScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.Settings) { SettingsScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.Exercise) { ExerciseScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.Sleep) { SleepScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.History) { HistoryScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.Help) { HelpScreen(onBack = { nav.popBackStack() }) }
                     composable(Routes.Habits) {
                         HabitsLadderScreen(
                             onBack = { nav.popBackStack() },

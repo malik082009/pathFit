@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -111,7 +111,7 @@ fun PrimaryButton(
         )
         if (showArrow) {
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = OnMint)
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = OnMint)
         }
     }
 }
@@ -141,7 +141,7 @@ fun StepHeader(kicker: String, title: String, body: String, progress: Float) {
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF252A39)),
+                .background(com.grittech.pathfit.ui.theme.CardHighest),
         ) {
             Box(
                 Modifier
@@ -199,7 +199,7 @@ fun ChoiceCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Color(0xFF10261C) else CardRest)
+            .background(if (selected) SelectedTint else CardRest)
             .border(1.dp, if (selected) Mint.copy(alpha = 0.7f) else Line, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(14.dp),
@@ -233,7 +233,7 @@ fun BackLink(label: String, onClick: () -> Unit) {
         modifier = Modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = InkMuted, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(label, color = InkMuted, fontSize = 14.sp)
     }

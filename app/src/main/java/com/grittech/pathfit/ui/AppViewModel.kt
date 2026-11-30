@@ -5,10 +5,23 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.ListenerRegistration
+import com.grittech.pathfit.data.AppSettings
+import com.grittech.pathfit.R
 import com.grittech.pathfit.data.FitPathRepository
+import com.grittech.pathfit.data.LocaleHelper
+import com.grittech.pathfit.data.SettingsStore
+import com.grittech.pathfit.data.TodayStore
 import com.grittech.pathfit.data.FriendlyErrors
 import com.grittech.pathfit.data.Outcome
+import com.grittech.pathfit.domain.CoachEngine
 import com.grittech.pathfit.domain.DayClock
+import com.grittech.pathfit.domain.ExerciseCatalog
+import com.grittech.pathfit.domain.ExportBuilder
+import com.grittech.pathfit.domain.SleepRules
+import com.grittech.pathfit.domain.TodaySnapshot
+import com.grittech.pathfit.notify.Notifier
+import com.grittech.pathfit.notify.ReminderScheduler
+import com.grittech.pathfit.widget.LogWidgetProvider
 import com.grittech.pathfit.domain.DishSearch
 import com.grittech.pathfit.domain.PaceLogic
 import com.grittech.pathfit.domain.PlaceResolver
@@ -18,6 +31,9 @@ import com.grittech.pathfit.domain.WeightRules
 import com.grittech.pathfit.model.CommonCard
 import com.grittech.pathfit.model.CustomMealDraft
 import com.grittech.pathfit.model.DishHit
+import com.grittech.pathfit.model.ExerciseLog
+import com.grittech.pathfit.model.HistoryData
+import com.grittech.pathfit.model.SleepLog
 import com.grittech.pathfit.model.HomeTab
 import com.grittech.pathfit.model.IngredientHit
 import com.grittech.pathfit.model.MealLog
@@ -35,8 +51,12 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -64,6 +84,11 @@ object Routes {
     const val QuickLog = "quick_log"
     const val Stats = "stats"
     const val Habits = "habits"
+    const val Settings = "settings"
+    const val Exercise = "exercise_log"
+    const val Sleep = "sleep_log"
+    const val History = "history"
+    const val Help = "help"
 }
 
 data class FitUiState(
@@ -113,6 +138,15 @@ data class FitUiState(
     val offline: Boolean = false,
     /** Changes stored on this device and waiting for the server. */
     val pendingSync: Int = 0,
+    val exercise: List<ExerciseLog> = emptyList(),
+    val sleep: List<SleepLog> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+    /** Deep link from a notification or widget, consumed by the Home screen. */
+    val pendingAction: String? = null,
+    val history: HistoryData? = null,
+    val historyLoading: Boolean = false,
+    val historyDays: Int = 7,
+    val exportBusy: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -127,6 +161,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var usualsReg: ListenerRegistration? = null
     private var logsReg: ListenerRegistration? = null
     private var drinksReg: ListenerRegistration? = null
+    private var exerciseReg: ListenerRegistration? = null
+    private var sleepReg: ListenerRegistration? = null
     private var boundDay: String? = null
     private var dishSearchJob: Job? = null
 
@@ -203,7 +239,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         go(Routes.SignIn, clear = true)
         clearListeners()
         repo.signOut()
-        _state.value = FitUiState()
+        clearLocalTracking()
+        _state.value = FitUiState(settings = settingsStore.current)
     }
 
     fun deleteAccount(activity: android.app.Activity) {
@@ -216,7 +253,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 is Outcome.Ok -> {
                     go(Routes.SignIn, clear = true)
                     clearListeners()
-                    _state.value = FitUiState(busy = false)
+                    clearLocalTracking()
+                    _state.value = FitUiState(busy = false, settings = settingsStore.current)
                 }
             }
         }
@@ -756,6 +794,183 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ───────────── Health tracking: exercise, sleep, history, reminders ─────────────
+
+    private val settingsStore = SettingsStore.get(app)
+    private val todayStore = TodayStore(app)
+
+    init {
+        startTrackingObservers()
+    }
+
+    private fun str(@androidx.annotation.StringRes id: Int, vararg args: Any): String =
+        LocaleHelper.wrap(getApplication<Application>()).getString(id, *args)
+
+    private fun refreshReminders(settings: AppSettings) {
+        val app = getApplication<Application>()
+        if (repo.currentUid() != null && settings.anyReminderOn) ReminderScheduler.scheduleNext(app)
+        else ReminderScheduler.cancel(app)
+    }
+
+    private fun buildSnapshot(s: FitUiState): TodaySnapshot? {
+        if (repo.currentUid() == null) return null
+        val tz = s.draft.timezone
+        val today = DayClock.todayKey(tz)
+        if (s.dayKey != today) return null
+        val live = s.logs.filter { !it.deleted }
+        val eaten = live.filter { it.status in setOf("eaten", "partial") }
+        val range = SleepRules.recommended(ProfileRules.ageYears(s.draft.dateOfBirth))
+        return TodaySnapshot(
+            dayKey = today,
+            firstName = ProfileRules.firstName(s.draft.displayName),
+            goal = s.draft.goal,
+            kcalTarget = s.targets?.takeIf { it.status == "active" }?.calorieTarget ?: 0,
+            kcalEaten = eaten.sumOf { it.kcal },
+            loggedSlots = eaten.map { it.mealSlot }.toSet(),
+            skippedSlots = live.filter { it.status == "skipped" }.map { it.mealSlot }.toSet(),
+            waterMl = s.waterMl,
+            exerciseMin = s.exercise.sumOf { it.minutes },
+            sleepHours = s.sleep.sumOf { it.hours },
+            sleepMinHours = range.minHours,
+            sleepMaxHours = range.maxHours,
+        )
+    }
+
+    private fun startTrackingObservers() {
+        Notifier.createChannels(getApplication<Application>())
+        viewModelScope.launch {
+            settingsStore.flow.collect { s ->
+                _state.update { it.copy(settings = s) }
+                refreshReminders(s)
+            }
+        }
+        viewModelScope.launch {
+            _state.map { buildSnapshot(it) }.filterNotNull().distinctUntilChanged().collect { snap ->
+                todayStore.save(snap.copy(updatedAt = System.currentTimeMillis()))
+                LogWidgetProvider.refresh(getApplication<Application>())
+            }
+        }
+    }
+
+    private fun clearLocalTracking() {
+        val app = getApplication<Application>()
+        todayStore.clear()
+        ReminderScheduler.cancel(app)
+        LogWidgetProvider.refresh(app)
+    }
+
+    /** Today's numbers for the coach and progress tiles; null when another day is being viewed. */
+    fun todaySnapshot(): TodaySnapshot? = buildSnapshot(_state.value)
+
+    fun openSettings() = go(Routes.Settings)
+
+    fun openExercise() = go(Routes.Exercise)
+
+    fun openSleep() = go(Routes.Sleep)
+
+    fun openHelp() = go(Routes.Help)
+
+    fun openHistory() {
+        go(Routes.History)
+        loadHistory(_state.value.historyDays)
+    }
+
+    fun handleLaunchAction(action: String?) {
+        if (action != null) _state.update { it.copy(pendingAction = action) }
+    }
+
+    /** Runs a deep link from a notification or widget once the Home screen is showing. */
+    fun consumeLaunchAction() {
+        val action = _state.value.pendingAction ?: return
+        _state.update { it.copy(pendingAction = null) }
+        val name = action.substringBefore(':')
+        val arg = action.substringAfter(':', "")
+        when (name) {
+            CoachEngine.ACTION_LOG_MEAL -> openQuickLog(arg.ifBlank { null })
+            CoachEngine.ACTION_WATER -> addGlass()
+            CoachEngine.ACTION_EXERCISE -> openExercise()
+            CoachEngine.ACTION_SLEEP -> openSleep()
+        }
+    }
+
+    fun logExercise(type: String, minutes: Int, note: String) {
+        val s = _state.value
+        val kcal = ExerciseCatalog.kcal(type, minutes, s.draft.weightKg)
+        viewModelScope.launch {
+            when (val r = repo.logExercise(s.dayKey, type, minutes, kcal, note, s.draft.timezone)) {
+                is Outcome.Err -> _state.update { it.copy(error = r.message) }
+                is Outcome.Ok -> _state.update { it.copy(error = null, snackbar = logMessage(str(R.string.snack_exercise_logged))) }
+            }
+        }
+    }
+
+    private fun epochOf(dayKey: String, minuteOfDay: Int, tz: String): Long {
+        val cal = Calendar.getInstance(DayClock.zone(tz))
+        val parts = dayKey.split('-').mapNotNull { it.toIntOrNull() }
+        if (parts.size == 3) cal.set(parts[0], parts[1] - 1, parts[2], minuteOfDay / 60, minuteOfDay % 60, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    /** [bedMin] and [wakeMin] are minutes after midnight; bed may be the evening before wake. */
+    fun logSleep(bedMin: Int, wakeMin: Int, quality: Int) {
+        val s = _state.value
+        val tz = s.draft.timezone
+        val hours = SleepRules.hoursBetween(bedMin, wakeMin)
+        val wakeAt = epochOf(s.dayKey, wakeMin, tz)
+        val bedAt = wakeAt - (hours * 3_600_000.0).toLong()
+        viewModelScope.launch {
+            when (val r = repo.logSleep(s.dayKey, bedAt, wakeAt, quality, tz)) {
+                is Outcome.Err -> _state.update { it.copy(error = r.message) }
+                is Outcome.Ok -> _state.update { it.copy(error = null, snackbar = logMessage(str(R.string.snack_sleep_logged))) }
+            }
+        }
+    }
+
+    fun deleteExercise(id: String) = deleteLog("exerciseLogs", id)
+
+    fun deleteSleep(id: String) = deleteLog("sleepLogs", id)
+
+    private fun deleteLog(collection: String, id: String) {
+        viewModelScope.launch {
+            when (val r = repo.deleteLog(collection, id)) {
+                is Outcome.Err -> _state.update { it.copy(error = r.message) }
+                is Outcome.Ok -> _state.update { it.copy(snackbar = str(R.string.snack_entry_removed)) }
+            }
+        }
+    }
+
+    fun loadHistory(days: Int) {
+        val tz = _state.value.draft.timezone
+        val end = DayClock.todayKey(tz)
+        val start = DayClock.shiftKey(end, -(days - 1), tz)
+        _state.update { it.copy(historyLoading = true, historyDays = days) }
+        viewModelScope.launch {
+            when (val r = repo.loadHistory(start, end)) {
+                is Outcome.Err -> _state.update { it.copy(historyLoading = false, error = r.message) }
+                is Outcome.Ok -> _state.update { it.copy(historyLoading = false, history = r.value) }
+            }
+        }
+    }
+
+    /** File name and contents for the loaded history, or null when nothing is loaded yet. */
+    fun exportFile(format: String): Pair<String, String>? {
+        val state = _state.value
+        val history = state.history ?: return null
+        val tz = state.draft.timezone
+        return if (format == "json") {
+            ExportBuilder.fileName(history, "json") to ExportBuilder.json(history, tz)
+        } else {
+            ExportBuilder.fileName(history, "csv") to ExportBuilder.csv(history, tz)
+        }
+    }
+
+    fun setExportBusy(busy: Boolean) = _state.update { it.copy(exportBusy = busy) }
+
+    fun postSnackbar(message: String) = _state.update { it.copy(snackbar = message) }
+
+    fun updateSettings(block: (AppSettings) -> AppSettings) = settingsStore.update(block)
+
     fun selectTab(tab: HomeTab) = _state.update { it.copy(homeTab = tab) }
 
     fun selectSlot(slot: String) = _state.update { it.copy(selectedSlot = slot, showAdjust = false) }
@@ -982,9 +1197,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         drinksReg?.remove()
         logsReg = repo.listenLogs(uid, day) { logs -> _state.update { it.copy(logs = logs) } }
         drinksReg = repo.listenDrinks(uid, day) { ml -> _state.update { it.copy(waterMl = ml) } }
+        exerciseReg?.remove()
+        sleepReg?.remove()
+        exerciseReg = repo.listenExercise(uid, day) { list -> _state.update { it.copy(exercise = list) } }
+        sleepReg = repo.listenSleep(uid, day) { list -> _state.update { it.copy(sleep = list) } }
     }
 
     private suspend fun routeAfterAuth(status: String) {
+        refreshReminders(settingsStore.current)
         val force = repo.session.forceOnboarding
         val showOnboarding = force || status != "complete"
         if (showOnboarding) {
@@ -1062,6 +1282,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         usualsReg = null
         logsReg = null
         drinksReg = null
+        exerciseReg?.remove()
+        sleepReg?.remove()
+        exerciseReg = null
+        sleepReg = null
         boundDay = null
     }
 

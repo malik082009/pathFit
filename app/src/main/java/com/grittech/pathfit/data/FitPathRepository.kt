@@ -39,12 +39,15 @@ import com.grittech.pathfit.model.BootstrapResult
 import com.grittech.pathfit.model.CommonCard
 import com.grittech.pathfit.model.CommonItem
 import com.grittech.pathfit.model.DishHit
+import com.grittech.pathfit.model.ExerciseLog
+import com.grittech.pathfit.model.HistoryData
 import com.grittech.pathfit.model.IngredientHit
 import com.grittech.pathfit.model.MealLog
 import com.grittech.pathfit.model.OnboardingDraft
 import com.grittech.pathfit.model.PlateItem
 import com.grittech.pathfit.model.RecipeDraft
 import com.grittech.pathfit.model.RecipeLine
+import com.grittech.pathfit.model.SleepLog
 import com.grittech.pathfit.model.Targets
 import com.grittech.pathfit.model.UsualItem
 import com.grittech.pathfit.model.UsualMeal
@@ -678,6 +681,162 @@ class FitPathRepository(context: Context) {
         } catch (error: Exception) {
             Log.w(TAG, "loadRecipe failed: ${error.rawMessage()}")
             null
+        }
+    }
+
+    // ───────────── Exercise & sleep logs ─────────────
+
+    private fun userCol(uid: String, name: String) = db.collection("users").document(uid).collection(name)
+
+    private fun Any?.millis(): Long = when (this) {
+        is Timestamp -> toDate().time
+        is Number -> toLong()
+        else -> 0L
+    }
+
+    suspend fun logExercise(dayKey: String, type: String, minutes: Int, kcal: Int, note: String, timezone: String): Outcome<String> {
+        val uid = currentUid() ?: return Outcome.Err("Sign in required")
+        if (minutes !in 1..600) return Outcome.Err("Enter between 1 and 600 minutes.")
+        val id = UUID.randomUUID().toString()
+        return try {
+            userCol(uid, "exerciseLogs").document(id).set(
+                mapOf(
+                    "schemaVersion" to 1,
+                    "clientMutationId" to id,
+                    "dayKey" to dayKey,
+                    "timezone" to timezone.ifBlank { "UTC" },
+                    "loggedAt" to Timestamp.now(),
+                    "type" to type,
+                    "durationMin" to minutes,
+                    "kcalBurned" to kcal,
+                    "note" to note.trim().take(200).ifBlank { null },
+                    "source" to "manual",
+                    "revision" to 1,
+                    "deletedAt" to null,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).settle()
+            Outcome.Ok(id)
+        } catch (error: Exception) {
+            Outcome.Err(error.fitMessage())
+        }
+    }
+
+    suspend fun logSleep(dayKey: String, bedtimeAt: Long, wakeAt: Long, quality: Int, timezone: String): Outcome<String> {
+        val uid = currentUid() ?: return Outcome.Err("Sign in required")
+        val minutes = ((wakeAt - bedtimeAt) / 60_000L).toInt()
+        if (minutes !in 30..1_200) return Outcome.Err("Sleep must be between 30 minutes and 20 hours.")
+        val id = UUID.randomUUID().toString()
+        return try {
+            userCol(uid, "sleepLogs").document(id).set(
+                mapOf(
+                    "schemaVersion" to 1,
+                    "clientMutationId" to id,
+                    "dayKey" to dayKey,
+                    "timezone" to timezone.ifBlank { "UTC" },
+                    "loggedAt" to Timestamp.now(),
+                    "bedtimeAt" to Timestamp(java.util.Date(bedtimeAt)),
+                    "wakeAt" to Timestamp(java.util.Date(wakeAt)),
+                    "durationMin" to minutes,
+                    "quality" to quality.takeIf { it in 1..5 },
+                    "source" to "manual",
+                    "revision" to 1,
+                    "deletedAt" to null,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).settle()
+            Outcome.Ok(id)
+        } catch (error: Exception) {
+            Outcome.Err(error.fitMessage())
+        }
+    }
+
+    /** Soft delete (sets deletedAt) to match how every other log collection works. */
+    suspend fun deleteLog(collection: String, id: String): Outcome<Unit> {
+        val uid = currentUid() ?: return Outcome.Err("Sign in required")
+        require(collection in setOf("exerciseLogs", "sleepLogs", "mealLogs")) { "unsupported collection" }
+        return try {
+            userCol(uid, collection).document(id).update(
+                mapOf("deletedAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp()),
+            ).settle()
+            Outcome.Ok(Unit)
+        } catch (error: Exception) {
+            Outcome.Err(error.fitMessage())
+        }
+    }
+
+    private fun parseExercise(id: String, data: Map<String, Any?>) = ExerciseLog(
+        id = id,
+        dayKey = data.fitString("dayKey").orEmpty(),
+        type = data.fitString("type") ?: "other",
+        minutes = data.fitInt("durationMin") ?: 0,
+        kcal = data.fitInt("kcalBurned") ?: 0,
+        loggedAt = data["loggedAt"].millis(),
+        note = data.fitString("note").orEmpty(),
+        deleted = data["deletedAt"] != null,
+    )
+
+    private fun parseSleep(id: String, data: Map<String, Any?>) = SleepLog(
+        id = id,
+        dayKey = data.fitString("dayKey").orEmpty(),
+        bedtimeAt = data["bedtimeAt"].millis(),
+        wakeAt = data["wakeAt"].millis(),
+        hours = (data.fitNumber("durationMin") ?: 0.0) / 60.0,
+        quality = data.fitInt("quality") ?: 0,
+        deleted = data["deletedAt"] != null,
+    )
+
+    fun listenExercise(uid: String, dayKey: String, onUpdate: (List<ExerciseLog>) -> Unit): ListenerRegistration =
+        userCol(uid, "exerciseLogs").whereEqualTo("dayKey", dayKey)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                logQuerySnapshot("exerciseLogs dayKey=$dayKey", snapshot, error)
+                trackPending("exercise", snapshot)
+                onUpdate(
+                    snapshot?.documents?.mapNotNull { doc -> doc.data?.let { parseExercise(doc.id, it) } }
+                        ?.filter { !it.deleted }.orEmpty(),
+                )
+            }
+
+    fun listenSleep(uid: String, dayKey: String, onUpdate: (List<SleepLog>) -> Unit): ListenerRegistration =
+        userCol(uid, "sleepLogs").whereEqualTo("dayKey", dayKey)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                logQuerySnapshot("sleepLogs dayKey=$dayKey", snapshot, error)
+                trackPending("sleep", snapshot)
+                onUpdate(
+                    snapshot?.documents?.mapNotNull { doc -> doc.data?.let { parseSleep(doc.id, it) } }
+                        ?.filter { !it.deleted }.orEmpty(),
+                )
+            }
+
+    /** Everything logged between two day keys (inclusive), served from cache when offline. */
+    suspend fun loadHistory(startKey: String, endKey: String): Outcome<HistoryData> {
+        val uid = currentUid() ?: return Outcome.Err("Sign in required")
+        return try {
+            suspend fun range(name: String) = userCol(uid, name)
+                .whereGreaterThanOrEqualTo("dayKey", startKey)
+                .whereLessThanOrEqualTo("dayKey", endKey)
+                .get().await().documents
+
+            val meals = range("mealLogs").mapNotNull { doc -> doc.data?.let { parseLog(doc.id, it) } }.filter { !it.deleted }
+            val water = range("drinkLogs").mapNotNull { it.data }
+                .filter { it["deletedAt"] == null && (it["type"] as? String ?: "water") == "water" }
+                .groupBy { it.fitString("dayKey").orEmpty() }
+                .mapValues { (_, rows) -> rows.sumOf { (it["amountMl"] as? Number)?.toInt() ?: 250 } }
+            val exercise = range("exerciseLogs").mapNotNull { doc -> doc.data?.let { parseExercise(doc.id, it) } }.filter { !it.deleted }
+            val sleep = range("sleepLogs").mapNotNull { doc -> doc.data?.let { parseSleep(doc.id, it) } }.filter { !it.deleted }
+            Outcome.Ok(
+                HistoryData(
+                    startKey, endKey,
+                    meals.sortedBy { it.loggedAt },
+                    water,
+                    exercise.sortedBy { it.loggedAt },
+                    sleep.sortedBy { it.bedtimeAt },
+                ),
+            )
+        } catch (error: Exception) {
+            Outcome.Err(error.fitMessage())
         }
     }
 

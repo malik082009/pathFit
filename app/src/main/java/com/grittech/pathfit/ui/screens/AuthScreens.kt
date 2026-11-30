@@ -69,10 +69,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grittech.pathfit.data.FriendlyErrors
+import com.grittech.pathfit.R
 import com.grittech.pathfit.ui.components.DisclaimerNote
 import com.grittech.pathfit.ui.components.LegalCopy
 import com.grittech.pathfit.ui.components.findActivity
@@ -259,7 +261,7 @@ fun SplashScreen() {
                         )
                     }
                 } else {
-                    Text(state.splashError ?: "", color = Color(0xFFFFB4AB), textAlign = TextAlign.Center, fontSize = 13.sp)
+                    Text(state.splashError ?: "", color = com.grittech.pathfit.ui.theme.Danger, textAlign = TextAlign.Center, fontSize = 13.sp)
                     Spacer(Modifier.height(14.dp))
                     Text(
                         "Retry",
@@ -459,7 +461,7 @@ fun SignInScreen() {
             )
         }
         Spacer(Modifier.height(16.dp))
-        DisclaimerNote(Modifier.padding(horizontal = 8.dp), text = LegalCopy.SHORT + " Talk to a doctor or dietitian before changing your diet.")
+        DisclaimerNote(Modifier.padding(horizontal = 8.dp), text = stringResource(R.string.legal_short) + " " + stringResource(R.string.legal_consult))
     }
 
     if (showTerms) {
@@ -470,7 +472,7 @@ fun SignInScreen() {
             text = {
                 Text(
                     "FitPath uses your Google account only to keep your profile, meals and targets saved to your account. " +
-                        LegalCopy.FULL,
+                        stringResource(R.string.legal_full),
                 )
             },
         )

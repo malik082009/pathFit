@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocalDrink
@@ -101,10 +102,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.firebase.auth.FirebaseAuth
+import com.grittech.pathfit.R
 import com.grittech.pathfit.domain.CalorieMath
 import com.grittech.pathfit.domain.DayClock
 import com.grittech.pathfit.domain.LogEpisodes
@@ -153,6 +156,10 @@ fun HomeScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val activity = LocalContext.current.findActivity()
     var confirmDelete by remember { mutableStateOf(false) }
+    // Notification and widget taps land here once the Home screen is on screen.
+    androidx.compose.runtime.LaunchedEffect(state.pendingAction) {
+        if (state.pendingAction != null) vm.consumeLaunchAction()
+    }
     Column(Modifier.fillMaxSize().background(Canvas).statusBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             when (state.homeTab) {
@@ -282,7 +289,7 @@ private fun TodayBody(onOpenQuickLog: (String) -> Unit) {
     Spacer(Modifier.height(16.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text("Assalam-o-Alaikum, $firstName", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+            Text(stringResource(R.string.greeting_hello, firstName), color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(Mint))
@@ -305,6 +312,7 @@ private fun TodayBody(onOpenQuickLog: (String) -> Unit) {
         }
     }
 
+    TodayHealthSection(onOpenQuickLog)
     Spacer(Modifier.height(16.dp))
     Column(
         Modifier
@@ -703,6 +711,8 @@ private fun DiaryBody(onOpenQuickLog: (String) -> Unit) {
     val pending = LogEpisodes.pendingSlot(state.logs, state.draft.timezone)
     val glasses = (state.waterMl / 250).coerceIn(0, 8)
 
+    HistoryEntryCard { vm.openHistory() }
+    Spacer(Modifier.height(14.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Mint))
         Text("  ACTIVE LOGGING", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -2143,6 +2153,30 @@ private fun ProfileBody(
                     subtitle = "Trends and consistency",
                     onClick = onOpenStats,
                 )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(CardHighest))
+                ProfileNavRow(
+                    icon = Icons.Filled.DateRange,
+                    tint = Cyan,
+                    title = stringResource(R.string.settings_export_title),
+                    subtitle = stringResource(R.string.settings_export_subtitle),
+                    onClick = { vm.openHistory() },
+                )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(CardHighest))
+                ProfileNavRow(
+                    icon = Icons.Filled.Settings,
+                    tint = Mint,
+                    title = stringResource(R.string.settings_title),
+                    subtitle = stringResource(R.string.settings_row_subtitle),
+                    onClick = { vm.openSettings() },
+                )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(CardHighest))
+                ProfileNavRow(
+                    icon = Icons.Filled.Info,
+                    tint = Amber,
+                    title = stringResource(R.string.help_title),
+                    subtitle = stringResource(R.string.help_row_subtitle),
+                    onClick = { vm.openHelp() },
+                )
             }
         }
 
@@ -2219,7 +2253,7 @@ private fun ProfileBody(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Danger Zone", color = Color(0xFFFFB4AB), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Danger Zone", color = com.grittech.pathfit.ui.theme.Danger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text("Permanently wipe biomarkers & diary records", color = InkMuted, fontSize = 12.sp)
                     }
                     Text(
@@ -2268,7 +2302,11 @@ private fun ProfileBody(
             title = { Text("Disclaimer") },
             text = {
                 Text(
-                    listOf(LegalCopy.FULL, LegalCopy.ALLERGEN, LegalCopy.TARGETS).joinToString("\n\n"),
+                    listOf(
+                        stringResource(R.string.legal_full),
+                        stringResource(R.string.legal_allergen),
+                        stringResource(R.string.legal_targets),
+                    ).joinToString("\n\n"),
                 )
             },
         )
@@ -2434,10 +2472,10 @@ private fun BottomNav(tab: HomeTab, onSelect: (HomeTab) -> Unit) {
             .padding(top = 10.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        NavItem(Icons.AutoMirrored.Filled.EventNote, "Today", tab == HomeTab.Today) { onSelect(HomeTab.Today) }
-        NavItem(Icons.AutoMirrored.Filled.MenuBook, "Diary / Log", tab == HomeTab.Diary) { onSelect(HomeTab.Diary) }
-        NavItem(Icons.Filled.Restaurant, "Usuals & Common", tab == HomeTab.Usuals) { onSelect(HomeTab.Usuals) }
-        NavItem(Icons.Filled.HealthAndSafety, "Profile & Vitals", tab == HomeTab.Profile) { onSelect(HomeTab.Profile) }
+        NavItem(Icons.AutoMirrored.Filled.EventNote, stringResource(R.string.nav_today), tab == HomeTab.Today) { onSelect(HomeTab.Today) }
+        NavItem(Icons.AutoMirrored.Filled.MenuBook, stringResource(R.string.nav_log), tab == HomeTab.Diary) { onSelect(HomeTab.Diary) }
+        NavItem(Icons.Filled.Restaurant, stringResource(R.string.nav_meals), tab == HomeTab.Usuals) { onSelect(HomeTab.Usuals) }
+        NavItem(Icons.Filled.HealthAndSafety, stringResource(R.string.nav_profile), tab == HomeTab.Profile) { onSelect(HomeTab.Profile) }
     }
 }
 

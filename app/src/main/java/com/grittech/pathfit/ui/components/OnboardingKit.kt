@@ -59,7 +59,7 @@ import com.grittech.pathfit.ui.theme.Mint
 import com.grittech.pathfit.ui.theme.OnMint
 
 /** Selected-card tint shared by option tiles. */
-val SelectedTint = Color(0xFF10261C)
+val SelectedTint: Color get() = com.grittech.pathfit.ui.theme.SelectedTintColor
 
 /**
  * Onboarding header: back control, "Step n of N", segmented progress, then a left-aligned title and subtitle.
@@ -103,7 +103,7 @@ fun OnboardHeader(
                     when {
                         index < step -> Mint.copy(alpha = 0.55f)
                         index == step -> Mint
-                        else -> Color(0xFF2A3142)
+                        else -> CardHighest
                     },
                     animationSpec = tween(300),
                     label = "seg$index",
